@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Stethoscope, LogOut, ShieldCheck, ChevronDown, Menu, X, ClipboardList, FileText } from 'lucide-react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Stethoscope, LogOut, ShieldCheck, ChevronDown, Menu, X, ClipboardList, FileText, Users, QrCode } from 'lucide-react';
+import { useLocation, useNavigate, NavLink } from 'react-router-dom';
 import { useDoctorAuth } from '../context/DoctorAuthContext';
 import { DoctorProfileDropdown } from './DoctorProfileDropdown';
 
@@ -19,175 +19,232 @@ export const DoctorNavbar = () => {
   const initial = doctor?.name?.replace('Dr. ', '').charAt(0) || 'D';
 
   return (
-    <header style={{
-      backgroundColor: '#ffffff',
-      borderBottom: '1px solid var(--border-subtle)',
-      padding: '12px 32px',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      position: 'sticky',
-      top: 0,
-      zIndex: 100,
-    }}>
-      {/* Brand & Clinic Info (Left) */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-        <div
-          onClick={() => navigate('/')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 12,
-            cursor: 'pointer',
-          }}
-        >
-          <div style={{
-            width: 38,
-            height: 38,
-            borderRadius: 10,
-            backgroundColor: 'var(--teal-500)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#ffffff',
-            boxShadow: '0 2px 8px rgba(0, 168, 132, 0.25)',
-          }}>
-            <Stethoscope size={22} />
-          </div>
-          <div>
-            <div style={{
-              fontSize: '1.15rem',
-              fontWeight: 800,
-              color: 'var(--navy-900)',
-              letterSpacing: '-0.02em',
-              lineHeight: 1.1,
-            }}>
-               SwasthSetu
+    <header className="doctor-navbar">
+      <div className="doctor-navbar-inner">
+        {/* Brand & Clinic Info (Left) */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+          <div
+            onClick={() => navigate('/')}
+            className="brand-section"
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => e.key === 'Enter' && navigate('/')}
+          >
+            <div className="brand-icon-box">
+              <Stethoscope size={22} />
             </div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--slate-500)', fontWeight: 500 }}>
-              {doctor?.clinic_name || 'Mehta Community Health Clinic'}
+            <div className="brand-title-wrap">
+              <div className="brand-name">
+                SwasthSetu
+                <span className="brand-version">Doctor</span>
+              </div>
+              <div className="brand-subtitle">
+                {doctor?.clinic_name || 'Mehta Community Health Clinic'}
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Controls & Interactive Doctor Profile (Right) */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-        {location.pathname.startsWith('/cockpit/') && <div style={{ position: 'relative' }}>
-          <button type="button" onClick={() => setIsMenuOpen((open) => !open)} aria-label="Open doctor workspace menu" style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 10px', border: '1px solid var(--border-medium)', borderRadius: 9, background: '#fff', color: 'var(--navy-900)', cursor: 'pointer' }}>
-            {isMenuOpen ? <X size={18} /> : <Menu size={18} />} <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>Workspace</span>
-          </button>
-          {isMenuOpen && <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 8px)', width: 190, padding: 6, background: '#fff', border: '1px solid var(--border-medium)', borderRadius: 12, boxShadow: 'var(--shadow-lg)', zIndex: 200 }}>
-            <button type="button" onClick={() => { setIsMenuOpen(false); navigate('/'); }} style={{ display: 'flex', gap: 8, width: '100%', padding: '10px 9px', border: 0, background: 'transparent', textAlign: 'left', cursor: 'pointer', color: 'var(--navy-900)' }}><ClipboardList size={16} /> Consultations</button>
-            <button type="button" onClick={() => { setIsMenuOpen(false); document.getElementById('doctor-reports')?.scrollIntoView({ behavior: 'smooth' }); }} style={{ display: 'flex', gap: 8, width: '100%', padding: '10px 9px', border: 0, background: 'transparent', textAlign: 'left', cursor: 'pointer', color: 'var(--navy-900)' }}><FileText size={16} /> Reports</button>
-          </div>}
-        </div>}
-        {/* Bounded Access Assurance Indicator */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          backgroundColor: '#eff6ff',
-          color: '#1d4ed8',
-          fontSize: '0.76rem',
-          fontWeight: 600,
-          padding: '6px 14px',
-          borderRadius: 20,
-          border: '1px solid #bfdbfe',
-        }}>
-          <ShieldCheck size={14} />
-          <span>Encounter-Bounded Access Active</span>
-        </div>
+        {/* Center Desktop Navigation Pill Well */}
+        <nav className="navbar-desktop-nav" aria-label="Doctor Portal Navigation">
+          <NavLink
+            to="/"
+            end
+            className={({ isActive }) => `desktop-nav-link ${isActive ? 'active' : ''}`}
+          >
+            <Users size={16} />
+            <span>Today's Queue</span>
+          </NavLink>
 
-        {/* CLICKABLE DOCTOR IDENTITY AREA (Opens Doctor Profile Dropdown) */}
-        {doctor && (
-          <div style={{ position: 'relative' }}>
-            <div
-              onClick={() => {
-                setIsProfileOpen(!isProfileOpen);
-              }}
-              role="button"
-              tabIndex={0}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                padding: '5px 14px 5px 6px',
-                backgroundColor: isProfileOpen ? 'var(--blue-50)' : 'var(--slate-50)',
-                borderRadius: 24,
-                border: isProfileOpen ? '1px solid var(--blue-400)' : '1px solid var(--slate-200)',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-                userSelect: 'none',
-              }}
-              title="Click to view Doctor Profile, QR code & Doctor Code"
-            >
-              {/* Doctor Avatar Initial */}
-              <div style={{
-                width: 32,
-                height: 32,
-                borderRadius: '50%',
-                backgroundColor: 'var(--navy-900)',
-                color: '#ffffff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontWeight: 700,
-                fontSize: '0.85rem',
-              }}>
-                {initial}
-              </div>
+          <NavLink
+            to="/qr"
+            className={({ isActive }) => `desktop-nav-link ${isActive ? 'active' : ''}`}
+          >
+            <QrCode size={16} />
+            <span>Clinic QR Standee</span>
+          </NavLink>
+        </nav>
 
-              {/* Name & Code */}
-              <div style={{ textAlign: 'left' }}>
-                <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--navy-900)', lineHeight: 1.1 }}>
-                  {doctor.name}
-                </div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--teal-700)', fontWeight: 700 }}>
-                  Code: {doctor.doctor_code || doctor.qr_code_id}
-                </div>
-              </div>
-
-              {/* Caret Down Indicator */}
-              <ChevronDown
-                size={15}
-                color="var(--slate-500)"
+        {/* Controls & Interactive Doctor Profile (Right) */}
+        <div className="navbar-right">
+          {/* Workspace Quick-Menu (Cockpit Mode Only) */}
+          {location.pathname.startsWith('/cockpit/') && (
+            <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                onClick={() => setIsMenuOpen((open) => !open)}
+                aria-label="Open doctor workspace menu"
                 style={{
-                  transform: isProfileOpen ? 'rotate(180deg)' : 'none',
-                  transition: 'transform 0.2s ease',
-                  marginLeft: 2,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '7px 12px',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--surface-raised)',
+                  boxShadow: 'var(--neo-raised-sm)',
+                  color: 'var(--main-text)',
+                  cursor: 'pointer',
+                  fontWeight: 700,
+                  fontSize: '0.82rem',
+                  transition: 'all 0.18s ease',
                 }}
+              >
+                {isMenuOpen ? <X size={16} /> : <Menu size={16} />}
+                <span>Workspace</span>
+              </button>
+              {isMenuOpen && (
+                <div
+                  className="fade-in"
+                  style={{
+                    position: 'absolute',
+                    right: 0,
+                    top: 'calc(100% + 8px)',
+                    width: 200,
+                    padding: 8,
+                    background: 'var(--surface-raised)',
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: 'var(--radius-md)',
+                    boxShadow: 'var(--neo-raised-lg)',
+                    zIndex: 200,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      navigate('/');
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      width: '100%',
+                      padding: '9px 12px',
+                      border: 0,
+                      borderRadius: 8,
+                      background: 'transparent',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      color: 'var(--main-text)',
+                      fontWeight: 600,
+                      fontSize: '0.85rem',
+                      transition: 'background-color 0.15s ease',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--surface-inset)')}
+                    onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                  >
+                    <ClipboardList size={16} color="var(--hospital-blue)" />
+                    <span>Consultations Queue</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      document.getElementById('doctor-reports')?.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      width: '100%',
+                      padding: '9px 12px',
+                      border: 0,
+                      borderRadius: 8,
+                      background: 'transparent',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      color: 'var(--main-text)',
+                      fontWeight: 600,
+                      fontSize: '0.85rem',
+                      transition: 'background-color 0.15s ease',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--surface-inset)')}
+                    onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                  >
+                    <FileText size={16} color="var(--hospital-blue)" />
+                    <span>CBC Reports</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Bounded Access Assurance Indicator */}
+          <div
+            className="bounded-shield-pill"
+            title="Active consultation session is bounded and cryptographically attested."
+          >
+            <ShieldCheck size={14} color="#0D9488" />
+            <span>Bounded Access Active</span>
+          </div>
+
+          {/* Clickable Doctor Identity Badge (Opens Profile Dropdown) */}
+          {doctor && (
+            <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                onClick={() => setIsProfileOpen(!isProfileOpen)}
+                className="doctor-badge-btn"
+                title="View Doctor Profile & Standee"
+                aria-label="Doctor Profile menu"
+                aria-expanded={isProfileOpen}
+              >
+                <div className="doctor-avatar-circle">
+                  {initial}
+                </div>
+                <div style={{ textAlign: 'left', lineHeight: 1.2 }}>
+                  <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--main-text)' }}>
+                    {doctor.name}
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--muted-text)', fontWeight: 600 }}>
+                    {doctor.doctor_code || doctor.qr_code_id || 'DOC'}
+                  </div>
+                </div>
+                <ChevronDown size={14} color="var(--muted-text)" />
+              </button>
+
+              <DoctorProfileDropdown
+                isOpen={isProfileOpen}
+                onClose={() => setIsProfileOpen(false)}
               />
             </div>
+          )}
 
-            {/* Doctor Profile Popup Panel */}
-            <DoctorProfileDropdown
-              isOpen={isProfileOpen}
-              onClose={() => setIsProfileOpen(false)}
-            />
-          </div>
-        )}
-
-        {/* Logout */}
-        <button
-          onClick={handleLogout}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            backgroundColor: 'transparent',
-            border: 'none',
-            color: 'var(--slate-500)',
-            fontSize: '0.82rem',
-            fontWeight: 600,
-            padding: '7px 10px',
-            borderRadius: 8,
-            cursor: 'pointer',
-          }}
-          title="Switch Doctor or Sign Out"
-        >
-          <LogOut size={17} />
-        </button>
+          {/* Logout Button */}
+          <button
+            type="button"
+            onClick={handleLogout}
+            title="Log out of Doctor Portal"
+            aria-label="Logout"
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 'var(--radius-md)',
+              background: 'var(--surface-raised)',
+              border: '1px solid var(--border-subtle)',
+              boxShadow: 'var(--neo-raised-sm)',
+              color: 'var(--muted-text)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              transition: 'all 0.18s ease',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.color = '#DC2626';
+              e.currentTarget.style.borderColor = '#FCA5A5';
+              e.currentTarget.style.boxShadow = 'var(--neo-raised-hover)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.color = 'var(--muted-text)';
+              e.currentTarget.style.borderColor = 'var(--border-subtle)';
+              e.currentTarget.style.boxShadow = 'var(--neo-raised-sm)';
+            }}
+          >
+            <LogOut size={16} />
+          </button>
+        </div>
       </div>
     </header>
   );

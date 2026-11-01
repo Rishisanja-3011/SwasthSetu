@@ -2,18 +2,19 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
-  Eye,
   DoorOpen,
   CheckCircle2,
   AlertTriangle,
   FlaskConical,
   Save,
   Shield,
+  ShieldCheck,
   ShieldAlert,
   Clock,
   User,
   Stethoscope,
   Lock,
+  Activity,
 } from 'lucide-react';
 import { doctorApi } from '../services/doctorApi';
 import { StatusBadge } from '../components/StatusBadge';
@@ -89,8 +90,8 @@ export const ClinicalCockpitScreen = () => {
         encounter: {
           ...prev.encounter,
           status: 'IN_CONSULTATION',
-           queue_status: updated.queue_status,
-           lifecycle_state: updated.lifecycle_state,
+          queue_status: updated.queue_status,
+          lifecycle_state: updated.lifecycle_state,
           started_at: updated.started_at,
         },
       }));
@@ -143,64 +144,76 @@ export const ClinicalCockpitScreen = () => {
   if (accessExpired) {
     return (
       <div className="fade-in" style={{ maxWidth: 650, margin: '60px auto', textAlign: 'center' }}>
-        <div className="v-card" style={{
-          padding: 36,
-          border: '2px solid var(--slate-300)',
-          backgroundColor: '#ffffff',
-          borderRadius: 20,
-        }}>
-          <div style={{
-            width: 64,
-            height: 64,
-            borderRadius: '50%',
-            backgroundColor: '#fef2f2',
-            color: '#dc2626',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            margin: '0 auto 16px auto',
-          }}>
+        <div
+          className="v-card"
+          style={{
+            padding: '40px 36px',
+            border: '1px solid var(--border-subtle)',
+            boxShadow: 'var(--neo-raised-lg)',
+            borderRadius: 'var(--radius-xl)',
+          }}
+        >
+          <div
+            style={{
+              width: 68,
+              height: 68,
+              borderRadius: '50%',
+              backgroundColor: 'var(--status-danger-bg)',
+              color: 'var(--status-danger-text)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 18px auto',
+              boxShadow: '0 4px 14px rgba(220, 38, 38, 0.2)',
+            }}
+          >
             <Lock size={32} />
           </div>
 
-          <span style={{
-            backgroundColor: '#fee2e2',
-            color: '#b91c1c',
-            fontSize: '0.76rem',
-            fontWeight: 800,
-            textTransform: 'uppercase',
-            letterSpacing: '0.04em',
-            padding: '3px 12px',
-            borderRadius: 20,
-            display: 'inline-block',
-            marginBottom: 10,
-          }}>
+          <span
+            style={{
+              backgroundColor: '#FEE2E2',
+              color: '#B91C1C',
+              fontSize: '0.74rem',
+              fontWeight: 800,
+              textTransform: 'uppercase',
+              letterSpacing: '0.04em',
+              padding: '4px 14px',
+              borderRadius: 'var(--radius-full)',
+              display: 'inline-block',
+              marginBottom: 12,
+            }}
+          >
             BOUNDED ACCESS EXPIRED (403 FORBIDDEN)
           </span>
 
-          <h2 style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--navy-900)', marginBottom: 8 }}>
+          <h2 style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--main-text)', marginBottom: 8 }}>
             Consultation Encounter is Sealed
           </h2>
 
-          <p style={{ fontSize: '0.9rem', color: 'var(--slate-600)', lineHeight: 1.6, maxWidth: 460, margin: '0 auto 20px auto' }}>
-             Under the SwasthSetu Bounded Access model, active physician query access terminates automatically once the consultation ends.
+          <p style={{ fontSize: '0.9rem', color: 'var(--muted-text)', lineHeight: 1.6, maxWidth: 480, margin: '0 auto 20px auto' }}>
+            Under the SwasthSetu Bounded Access model, active physician query access terminates automatically once the consultation ends.
           </p>
 
-          <div style={{
-            padding: 14,
-            backgroundColor: 'var(--slate-50)',
-            borderRadius: 10,
-            border: '1px solid var(--slate-200)',
-            fontSize: '0.8rem',
-            color: 'var(--slate-600)',
-            textAlign: 'left',
-            marginBottom: 24,
-          }}>
-            <div style={{ fontWeight: 700, color: 'var(--navy-900)', marginBottom: 4 }}>
+          <div
+            style={{
+              padding: 16,
+              backgroundColor: 'var(--surface-inset)',
+              borderRadius: 'var(--radius-md)',
+              border: '1px solid var(--border-inset)',
+              boxShadow: 'var(--neo-inset-sm)',
+              fontSize: '0.82rem',
+              color: 'var(--main-text)',
+              textAlign: 'left',
+              marginBottom: 24,
+              lineHeight: 1.7,
+            }}
+          >
+            <div style={{ fontWeight: 800, color: 'var(--main-text)', marginBottom: 6 }}>
               Data Retention Status:
             </div>
-            <div>• Doctor chart active query access: <strong>TERMINATED</strong></div>
-            <div>• Raw voice audio: <strong>PERMANENTLY DESTROYED</strong></div>
+            <div>• Doctor chart query access: <strong style={{ color: '#B91C1C' }}>TERMINATED</strong></div>
+            <div>• Raw voice audio: <strong style={{ color: '#0D9488' }}>PERMANENTLY DESTROYED</strong></div>
             <div>• Retained records: <strong>Transcript, structured intake & consultation notes safely archived</strong></div>
           </div>
 
@@ -219,9 +232,31 @@ export const ClinicalCockpitScreen = () => {
   // 2. LOADING STATE
   if (loading) {
     return (
-      <div style={{ padding: '60px 0', textAlign: 'center', color: 'var(--slate-500)' }}>
-        <div style={{ fontSize: '1rem', fontWeight: 600 }}>Loading Clinical Cockpit...</div>
-        <div style={{ fontSize: '0.8rem', marginTop: 4 }}>Applying server-side bounded access rules</div>
+      <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+        <div className="v-card fade-in" style={{ padding: '36px 48px', textAlign: 'center', maxWidth: 400 }}>
+          <div
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: 14,
+              backgroundColor: 'var(--lavender-soft)',
+              color: 'var(--hospital-blue)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 16px auto',
+              boxShadow: 'var(--neo-raised-sm)',
+            }}
+          >
+            <Activity size={24} className="spin" />
+          </div>
+          <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--main-text)' }}>
+            Loading Clinical Cockpit...
+          </div>
+          <div style={{ fontSize: '0.82rem', color: 'var(--muted-text)', marginTop: 4 }}>
+            Applying server-side bounded access rules
+          </div>
+        </div>
       </div>
     );
   }
@@ -230,24 +265,35 @@ export const ClinicalCockpitScreen = () => {
   if (consultationEnded) {
     return (
       <div className="fade-in" style={{ maxWidth: 600, margin: '60px auto', textAlign: 'center' }}>
-        <div className="v-card" style={{ padding: 36 }}>
-          <div style={{
-            width: 64,
-            height: 64,
-            borderRadius: '50%',
-            backgroundColor: '#ecfdf5',
-            color: '#059669',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            margin: '0 auto 16px auto',
-          }}>
+        <div
+          className="v-card"
+          style={{
+            padding: '40px 36px',
+            border: '1px solid var(--border-subtle)',
+            boxShadow: 'var(--neo-raised-lg)',
+            borderRadius: 'var(--radius-xl)',
+          }}
+        >
+          <div
+            style={{
+              width: 64,
+              height: 64,
+              borderRadius: '50%',
+              backgroundColor: '#E6F7F2',
+              color: '#0D9488',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 16px auto',
+              boxShadow: '0 4px 14px rgba(13, 148, 136, 0.25)',
+            }}
+          >
             <CheckCircle2 size={36} />
           </div>
-          <h2 style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--navy-900)', marginBottom: 6 }}>
+          <h2 style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--main-text)', marginBottom: 6 }}>
             Consultation Completed Successfully
           </h2>
-          <p style={{ fontSize: '0.9rem', color: 'var(--slate-600)', marginBottom: 20 }}>
+          <p style={{ fontSize: '0.9rem', color: 'var(--muted-text)', marginBottom: 24, lineHeight: 1.6 }}>
             Encounter is now closed. Doctor query access has expired and the patient has been removed from your active queue.
           </p>
           <button
@@ -276,102 +322,125 @@ export const ClinicalCockpitScreen = () => {
 
   return (
     <div className="fade-in">
-      {/* Back to Queue Bar */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginBottom: 16,
-      }}>
+      {/* Back to Queue Navigation Bar */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: 18,
+          flexWrap: 'wrap',
+          gap: 12,
+        }}
+      >
         <button
           onClick={() => navigate('/')}
+          className="btn-secondary"
           style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            background: 'none',
-            border: 'none',
-            color: 'var(--slate-600)',
-            fontSize: '0.88rem',
-            fontWeight: 600,
-            cursor: 'pointer',
+            padding: '7px 14px',
+            fontSize: '0.84rem',
+            borderRadius: 'var(--radius-full)',
           }}
         >
-          <ArrowLeft size={16} />
+          <ArrowLeft size={15} />
           <span>Back to Today's Queue</span>
         </button>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: '0.78rem', color: 'var(--slate-500)', fontWeight: 600 }}>
-            Encounter ID: {encounter?.id ? encounter.id.slice(-6).toUpperCase() : 'ENC-LIVE'}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span
+            style={{
+              fontSize: '0.78rem',
+              color: 'var(--muted-text)',
+              fontWeight: 700,
+              fontFamily: 'var(--font-mono)',
+              backgroundColor: 'var(--surface-inset)',
+              padding: '4px 10px',
+              borderRadius: 8,
+              border: '1px solid var(--border-subtle)',
+            }}
+          >
+            ENC: {encounter?.id ? encounter.id.slice(-6).toUpperCase() : 'ENC-LIVE'}
           </span>
           <StatusBadge type={encounter?.lifecycle_state || encounter?.status} />
         </div>
       </div>
 
-      {/* Patient Header Banner */}
-      <div className="v-card" style={{
-        backgroundColor: '#ffffff',
-        borderLeft: '5px solid var(--navy-900)',
-        marginBottom: 20,
-        padding: '18px 24px',
-      }}>
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 14,
-        }}>
+      {/* Patient Header Banner Card */}
+      <div
+        className="v-card"
+        style={{
+          borderLeft: '5px solid var(--hospital-blue)',
+          marginBottom: 22,
+          padding: '22px 28px',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 16,
+          }}
+        >
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--navy-900)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <h1 style={{ fontSize: '1.55rem', fontWeight: 800, color: 'var(--main-text)', margin: 0 }}>
                 {patient?.name}
               </h1>
               <StatusBadge type={encounter?.visit_type} />
             </div>
-            <div style={{ fontSize: '0.86rem', color: 'var(--slate-600)', marginTop: 2 }}>
-              ID: <strong>{patient?.patient_identifier || '— Not available yet —'}</strong> • Age: <strong>{patient?.age ? `${patient.age}y` : '— Not available yet —'}</strong> • Gender: <strong>{patient?.gender || '— Not available yet —'}</strong> • Phone: <strong>{patient?.phone || '— Not available yet —'}</strong>
+            <div
+              style={{
+                fontSize: '0.86rem',
+                color: 'var(--muted-text)',
+                marginTop: 4,
+                fontFamily: 'var(--font-mono)',
+              }}
+            >
+              ID: <strong style={{ color: 'var(--main-text)' }}>{patient?.patient_identifier || '—'}</strong> • Age: <strong style={{ color: 'var(--main-text)' }}>{patient?.age ? `${patient.age}y` : '—'}</strong> • Gender: <strong style={{ color: 'var(--main-text)' }}>{patient?.gender || '—'}</strong> • Phone: <strong style={{ color: 'var(--main-text)' }}>{patient?.phone || '—'}</strong>
             </div>
           </div>
 
           {/* Action CTAs: Start Consultation or Active indicator */}
           <div>
             {!isConsultationActive ? (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 5 }}>
                 <button
                   onClick={handleStartConsultation}
-                  className="btn-teal"
+                  className="btn-primary"
                   style={{
-                    padding: '12px 26px',
-                    fontSize: '1rem',
+                    padding: '12px 28px',
+                    fontSize: '0.98rem',
                     fontWeight: 700,
-                    boxShadow: '0 4px 14px rgba(0, 168, 132, 0.3)',
                   }}
                   disabled={startingConsultation}
                 >
                   <DoorOpen size={18} />
-                  <span>{startingConsultation ? 'Calling Patient...' : 'Start Consultation'}</span>
+                  <span>{startingConsultation ? 'Calling Patient In...' : 'Start Consultation (Call Patient)'}</span>
                 </button>
-                <span style={{ fontSize: '0.74rem', color: 'var(--slate-500)' }}>
-                  Calls patient: patient sees "It's your turn. Dr. Mehta is ready for you. Please come in."
+                <span style={{ fontSize: '0.74rem', color: 'var(--muted-text)' }}>
+                  Calls patient: audio & visual alert on patient screen ("Please come in")
                 </span>
               </div>
             ) : (
-              <div style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                backgroundColor: '#ecfdf5',
-                color: '#065f46',
-                border: '1px solid #6ee7b7',
-                padding: '8px 16px',
-                borderRadius: 12,
-                fontSize: '0.86rem',
-                fontWeight: 700,
-              }}>
-                <DoorOpen size={18} color="#059669" />
-                <span>Patient Called In • Consultation In Progress</span>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  backgroundColor: '#E6F7F2',
+                  color: '#0D9488',
+                  border: '1px solid rgba(255, 255, 255, 0.9)',
+                  padding: '9px 18px',
+                  borderRadius: 'var(--radius-md)',
+                  fontSize: '0.88rem',
+                  fontWeight: 700,
+                  boxShadow: 'var(--neo-inset-sm)',
+                }}
+              >
+                <DoorOpen size={18} color="#0D9488" />
+                <span>Patient Called In • Consultation Active</span>
               </div>
             )}
           </div>
@@ -395,82 +464,123 @@ export const ClinicalCockpitScreen = () => {
 
       {/* CASE B: NEW -> Reassurance that historical records are sealed */}
       {isNewVisit && (
-        <div style={{
-          backgroundColor: '#f8fafc',
-          border: '1px solid var(--border-medium)',
-          borderRadius: 12,
-          padding: '14px 18px',
-          marginBottom: 24,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 12,
-        }}>
-          <Shield size={20} color="var(--blue-600)" />
-          <div style={{ fontSize: '0.82rem', color: 'var(--slate-600)' }}>
-            <strong>NEW Consultation Access Scope:</strong> You are consulting this patient for a fresh episode. Previous historical consultation notes and historical laboratory reports remain locked under SwasthSetu bounded privacy rules.
+        <div
+          className="v-card"
+          style={{
+            marginBottom: 24,
+            padding: '16px 20px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 14,
+            backgroundColor: 'var(--surface-inset)',
+            border: '1px solid var(--border-inset)',
+            boxShadow: 'var(--neo-inset-sm)',
+          }}
+        >
+          <div
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 10,
+              backgroundColor: 'var(--lavender-soft)',
+              color: 'var(--hospital-blue)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <ShieldCheck size={20} />
+          </div>
+          <div style={{ fontSize: '0.84rem', color: 'var(--main-text)', lineHeight: 1.5 }}>
+            <strong style={{ color: 'var(--hospital-blue)' }}>NEW Consultation Access Scope:</strong> You are consulting this patient for a fresh episode. Previous historical consultation notes and past laboratory records remain locked under SwasthSetu zero-knowledge bounded privacy protocols.
           </div>
         </div>
       )}
 
       {/* 3. CLINICAL CONSULTATION WORKSPACE (Notes & Diagnostic Orders) */}
       <div className="v-card" style={{ marginBottom: 24 }}>
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          marginBottom: 14,
-          paddingBottom: 10,
-          borderBottom: '1px solid var(--border-subtle)',
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Stethoscope size={20} color="var(--teal-600)" />
-            <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--navy-900)' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: 16,
+            paddingBottom: 12,
+            borderBottom: '1px solid var(--border-subtle)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 8,
+                backgroundColor: 'var(--lavender-soft)',
+                color: 'var(--hospital-blue)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Stethoscope size={18} />
+            </div>
+            <h3 style={{ fontSize: '1.08rem', fontWeight: 800, color: 'var(--main-text)', margin: 0 }}>
               Consultation Notes & Clinical Assessment
             </h3>
           </div>
-          <span style={{
-            fontSize: '0.72rem',
-            fontWeight: 700,
-            color: 'var(--blue-800)',
-            backgroundColor: 'var(--blue-50)',
-            padding: '2px 8px',
-            borderRadius: 12,
-          }}>
+          <span
+            style={{
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              color: 'var(--deep-indigo)',
+              backgroundColor: 'var(--lavender-soft)',
+              padding: '3px 10px',
+              borderRadius: 'var(--radius-full)',
+              fontFamily: 'var(--font-mono)',
+            }}
+          >
             DOCTOR_ENTERED
           </span>
         </div>
 
-        <div style={{ marginBottom: 16 }}>
-          <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--slate-700)', marginBottom: 6 }}>
-            Physician Clinical Notes (Stored with Encounter)
+        <div style={{ marginBottom: 18 }}>
+          <label
+            style={{
+              display: 'block',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              color: 'var(--main-text)',
+              marginBottom: 8,
+            }}
+          >
+            Physician Clinical Notes (Stored encrypted with encounter)
           </label>
           <textarea
             value={notesText}
             onChange={(e) => setNotesText(e.target.value)}
             rows={5}
-            placeholder="Record clinical impressions, observations, advice, or next steps here..."
+            placeholder="Record clinical impressions, observations, advice, prescriptions, or follow-up plans here..."
             style={{
               width: '100%',
-              padding: '12px 14px',
-              borderRadius: 8,
-              border: '1px solid var(--border-medium)',
-              fontSize: '0.92rem',
-              fontFamily: 'inherit',
-              lineHeight: 1.5,
-              color: 'var(--navy-900)',
+              padding: '14px 16px',
+              fontSize: '0.94rem',
+              lineHeight: 1.6,
               resize: 'vertical',
             }}
           />
         </div>
 
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 10,
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <button
               onClick={handleSaveNotes}
               className="btn-secondary"
@@ -481,8 +591,8 @@ export const ClinicalCockpitScreen = () => {
               <span>{savingNotes ? 'Saving...' : 'Save Notes'}</span>
             </button>
             {notesSavedSuccess && (
-              <span style={{ fontSize: '0.8rem', color: '#059669', fontWeight: 600 }}>
-                ✓ Notes saved to encounter
+              <span style={{ fontSize: '0.82rem', color: '#0D9488', fontWeight: 700 }}>
+                ✓ Notes saved to encounter record
               </span>
             )}
           </div>
@@ -500,32 +610,44 @@ export const ClinicalCockpitScreen = () => {
 
         {/* Existing Diagnostic Orders list */}
         {currentOrders.length > 0 && (
-          <div style={{
-            marginTop: 16,
-            paddingTop: 12,
-            borderTop: '1px solid var(--border-subtle)',
-          }}>
-            <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--slate-500)', textTransform: 'uppercase', marginBottom: 8 }}>
+          <div
+            style={{
+              marginTop: 18,
+              paddingTop: 14,
+              borderTop: '1px solid var(--border-subtle)',
+            }}
+          >
+            <div
+              style={{
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                color: 'var(--muted-text)',
+                textTransform: 'uppercase',
+                letterSpacing: '0.04em',
+                marginBottom: 10,
+              }}
+            >
               Active Diagnostic Orders for this Encounter:
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
               {currentOrders.map((ord, idx) => (
                 <div
                   key={ord._id || idx}
                   style={{
-                    padding: '6px 12px',
-                    borderRadius: 8,
-                    backgroundColor: 'var(--slate-50)',
-                    border: '1px solid var(--slate-200)',
-                    fontSize: '0.82rem',
-                    color: 'var(--navy-900)',
+                    padding: '8px 14px',
+                    borderRadius: 'var(--radius-md)',
+                    backgroundColor: 'var(--surface-inset)',
+                    border: '1px solid var(--border-inset)',
+                    boxShadow: 'var(--neo-inset-sm)',
+                    fontSize: '0.84rem',
+                    color: 'var(--main-text)',
                     display: 'flex',
                     alignItems: 'center',
                     gap: 8,
                   }}
                 >
-                  <FlaskConical size={14} color="var(--teal-600)" />
-                  <span><strong>{ord.test_type}</strong> ({ord.status})</span>
+                  <FlaskConical size={15} color="var(--hospital-blue)" />
+                  <span><strong>{ord.test_type}</strong> ({ord.status || 'ORDERED'})</span>
                 </div>
               ))}
             </div>
@@ -534,23 +656,25 @@ export const ClinicalCockpitScreen = () => {
       </div>
 
       {/* 4. END CONSULTATION FOOTER ACTION */}
-      <div className="v-card" style={{
-        backgroundColor: '#ffffff',
-        border: '1px solid #fed7aa',
-        borderLeft: '5px solid #f97316',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: 16,
-        padding: '20px 24px',
-      }}>
+      <div
+        className="v-card"
+        style={{
+          border: '1px solid #FED7AA',
+          borderLeft: '5px solid #EA580C',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 16,
+          padding: '22px 28px',
+        }}
+      >
         <div>
-          <h4 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--navy-900)' }}>
+          <h4 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--main-text)', margin: 0 }}>
             Complete Consultation & Lock Encounter
           </h4>
-          <p style={{ fontSize: '0.82rem', color: 'var(--slate-600)', maxWidth: 540, marginTop: 2 }}>
-            Finalize this visit. The patient will immediately see "Consultation completed", raw voice audio will be permanently destroyed, and active doctor query access will terminate.
+          <p style={{ fontSize: '0.84rem', color: 'var(--muted-text)', maxWidth: 560, marginTop: 4 }}>
+            Finalize this visit. The patient will immediately see "Consultation completed", raw voice audio will be permanently destroyed, and active doctor query access will terminate automatically.
           </p>
         </div>
 
@@ -560,7 +684,7 @@ export const ClinicalCockpitScreen = () => {
           style={{ padding: '12px 28px', fontSize: '0.94rem' }}
           disabled={endingConsultation}
         >
-          <span>{endingConsultation ? 'Closing Encounter...' : 'End Consultation'}</span>
+          <span>{endingConsultation ? 'Closing Encounter...' : 'End Consultation & Lock'}</span>
         </button>
       </div>
 

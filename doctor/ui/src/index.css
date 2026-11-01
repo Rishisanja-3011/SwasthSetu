@@ -1,119 +1,184 @@
 /* ==========================================================================
-   SwasthSetu 2.0 - Doctor Clinical Module Design System & Global Styles
-   Desktop-First • Professional Clinical SaaS • Accessible • High-Resilience
+   SwasthSetu — Professional Medical Teal & Soft Aqua Design System (Doctor Module)
+   Visual System: Matches SwasthSetu Patient Module & Laboratory Module
+   Palette: Soft pale aqua backgrounds, clean white cards, gentle medical teal CTAs,
+   deeper teal hover states, muted blue-gray secondary text, and dark charcoal headings.
+   Preserves 100% of existing clinical workflows, routes, states, and functionality.
    ========================================================================== */
 
 :root {
-  /* Brand Palette */
-  --teal-50: #e6f7f4;
-  --teal-100: #ccf2ea;
-  --teal-200: #99e6d5;
-  --teal-300: #66d9c0;
-  --teal-400: #33ccab;
-  --teal-500: #00a884; /* Primary Brand Accent */
-  --teal-600: #008f6f;
-  --teal-700: #007a60;
-  --teal-800: #005f4a;
-  --teal-900: #004535;
+  /* Surface & Canvas Tones (Soft Pale Aqua & Clean Cool White) */
+  --bg-canvas: #EBF5F8;             /* Calm, pale aqua canvas background */
+  --bg-lavender-gray: #EBF5F8;      /* Main application background */
+  --bg-light-blue: #E2F1F5;         /* Soft aqua section backdrop */
+  --bg-surface: #EEF7FA;            /* Neutral medical aqua base surface */
+  --white: #FFFFFF;                 /* Clean white for cards, panels, navigation */
+  --surface-raised: linear-gradient(145deg, #FFFFFF 0%, #E8F4F7 100%);
+  --surface-inset: #E2EFF3;          /* Recessed well background */
 
-  /* Clinical Blue */
-  --blue-50: #eff6ff;
-  --blue-100: #dbeafe;
-  --blue-200: #bfdbfe;
-  --blue-500: #3b82f6;
-  --blue-600: #1d4ed8; /* Primary Action CTA */
-  --blue-700: #1e40af;
-  --blue-900: #1e3a8a;
+  /* Text & Readability (Dark Charcoal & Muted Blue-Gray) */
+  --main-text: #1A2D35;             /* Dark charcoal for headings & primary text */
+  --muted-text: #526E7B;            /* Muted blue-gray for secondary text & icons */
+  --subtle-text: #6E8896;           /* Subtle cool slate-aqua */
 
-  /* Neutrals & Surfaces */
-  --navy-950: #051329;
-  --navy-900: #0a2540; /* High Contrast Headings */
-  --slate-800: #1e293b;
-  --slate-700: #334155;
-  --slate-600: #475569;
-  --slate-500: #64748b;
-  --slate-400: #94a3b8;
-  --slate-300: #cbd5e1;
-  --slate-200: #e2e8f0;
-  --slate-100: #f1f5f9;
-  --slate-50: #f8fafc; /* Luminous Canvas */
+  /* Primary Brand & Accent (Gentle Medical Teal & Deeper Hover States) */
+  --hospital-blue: #2292A0;         /* Gentle medical teal for primary buttons & key actions */
+  --hospital-blue-hover: #1A7A86;   /* Deeper teal for hover and active states */
+  --deep-indigo: #16626C;           /* Rich oceanic teal for high-emphasis accents */
+  --lavender: #2292A0;              /* Medical teal primary accent */
+  --secondary-lavender: #38BACB;    /* Soft cyan-teal accent */
+  --healthcare-teal: #2292A0;       /* Voice activity & verification teal */
+  --brand-gradient: linear-gradient(135deg, #32B3C2 0%, #2292A0 50%, #1A7986 100%);
 
-  --bg-page: #f8fafc;
-  --bg-card: #ffffff;
-  --bg-elevated: #ffffff;
-  --border-subtle: #e8edf2;
-  --border-medium: #cbd5e1;
-  --border-focus: #00a884;
+  /* Soft Aqua Tints & Surfaces */
+  --lavender-soft: #E6F5F8;
+  --lavender-subtle: #DDF0F4;
+  --lavender-200: #D2EAF0;
+  --lavender-300: #BCE0E8;
 
-  /* Status Colors */
-  --status-active-bg: #e6f7f4;
-  --status-active-text: #007a60;
-  --status-active-border: #b2ece1;
+  /* Ambient Soft 3D Lighting & Shadows (Aqua-Slate Directional Lighting) */
+  --neo-raised-sm: 3px 3px 8px rgba(150, 185, 198, 0.35), -3px -3px 8px rgba(255, 255, 255, 0.95), inset 0 1px 1px rgba(255, 255, 255, 0.9);
+  --neo-raised-md: 6px 6px 16px rgba(150, 185, 198, 0.38), -6px -6px 16px rgba(255, 255, 255, 0.95), inset 0 1px 1px rgba(255, 255, 255, 0.95);
+  --neo-raised-lg: 10px 10px 24px rgba(140, 180, 195, 0.42), -10px -10px 24px rgba(255, 255, 255, 0.95), inset 0 1px 2px rgba(255, 255, 255, 1);
+  --neo-raised-hover: 8px 8px 20px rgba(150, 185, 198, 0.45), -8px -8px 20px rgba(255, 255, 255, 1), inset 0 1px 1px rgba(255, 255, 255, 1);
+  --neo-raised-active: 2px 2px 5px rgba(150, 185, 198, 0.35), -2px -2px 5px rgba(255, 255, 255, 0.9);
 
-  --status-waiting-bg: #fefce8;
-  --status-waiting-text: #854d0e;
-  --status-waiting-border: #fef08a;
+  /* Inset Wells (Input Fields, Search Boxes, Recessed Badges) */
+  --neo-inset-sm: inset 2px 2px 5px rgba(150, 185, 198, 0.32), inset -2px -2px 5px rgba(255, 255, 255, 0.9);
+  --neo-inset-md: inset 3px 3px 6px rgba(150, 185, 198, 0.36), inset -3px -3px 6px rgba(255, 255, 255, 0.95);
+  --neo-inset-focus: inset 2px 2px 5px rgba(150, 185, 198, 0.25), inset -2px -2px 5px rgba(255, 255, 255, 0.95), 0 0 0 3px rgba(34, 146, 160, 0.2);
 
-  --status-review-bg: #eff6ff;
-  --status-review-text: #1d4ed8;
-  --status-review-border: #bfdbfe;
+  /* Primary Medical Teal CTA Glow */
+  --neo-btn-primary: 0 8px 22px rgba(34, 146, 160, 0.35), 0 3px 8px rgba(34, 146, 160, 0.22), -3px -3px 10px rgba(255, 255, 255, 0.85);
+  --neo-btn-primary-hover: 0 12px 28px rgba(34, 146, 160, 0.42), 0 4px 10px rgba(34, 146, 160, 0.28), -4px -4px 12px rgba(255, 255, 255, 0.95);
+  --neo-btn-primary-active: 0 3px 10px rgba(34, 146, 160, 0.25), inset 0 2px 4px rgba(0, 0, 0, 0.2);
 
-  --status-call-bg: #ecfdf5;
-  --status-call-text: #059669;
-  --status-call-border: #6ee7b7;
+  /* Standard Shadow Aliases */
+  --shadow-xs: 0 1px 2px 0 rgba(150, 185, 198, 0.2);
+  --shadow-sm: var(--neo-raised-sm);
+  --shadow-md: var(--neo-raised-md);
+  --shadow-lg: var(--neo-raised-lg);
+  --shadow-card: var(--neo-raised-md);
+  --shadow-glow: 0 0 24px rgba(34, 146, 160, 0.28);
+  --shadow-blue-glow: 0 0 24px rgba(34, 146, 160, 0.3);
 
-  --status-closed-bg: #f1f5f9;
-  --status-closed-text: #475569;
-  --status-closed-border: #cbd5e1;
+  /* Subtle Cool Aqua-Gray Borders and Separators */
+  --border-subtle: rgba(255, 255, 255, 0.85);
+  --border-medium: #C0DCE4;
+  --border-inset: #B8D6DF;
+  --border-focus: #2292A0;
 
-  --status-warning-bg: #fff7ed;
-  --status-warning-text: #c2410c;
-  --status-warning-border: #fed7aa;
+  /* Clinical Status Colors (Matching Patient & Lab) */
+  --status-active-bg: #E4F4F7;
+  --status-active-text: #16626C;
+  --status-active-border: rgba(255, 255, 255, 0.85);
 
-  --status-danger-bg: #fef2f2;
-  --status-danger-text: #dc2626;
-  --status-danger-border: #fecaca;
+  --status-normal-bg: #E6F7F2;
+  --status-normal-text: #0D9488;
+  --status-normal-border: rgba(255, 255, 255, 0.85);
+
+  --status-waiting-bg: #FEF8EC;
+  --status-waiting-text: #B45309;
+  --status-waiting-border: rgba(255, 255, 255, 0.85);
+
+  --status-danger-bg: #FEECEB;
+  --status-danger-text: #B91C1C;
+  --status-danger-border: rgba(255, 255, 255, 0.85);
+
+  --status-review-bg: #E2F1F5;
+  --status-review-text: #16626C;
+  --status-review-border: rgba(255, 255, 255, 0.85);
+
+  --status-expired-bg: #E8F2F5;
+  --status-expired-text: #526E7B;
+  --status-expired-border: rgba(255, 255, 255, 0.85);
+
+  /* Border Radii (Matching Patient & Lab Module) */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 26px;
+  --radius-full: 9999px;
 
   /* Typography */
-  --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -1px rgba(0, 0, 0, 0.04);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -2px rgba(0, 0, 0, 0.03);
-  --shadow-card: 0 2px 8px rgba(10, 37, 64, 0.06);
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-family: var(--font-sans);
+  --font-mono: 'JetBrains Mono', monospace;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
-  --radius-full: 9999px;
+  /* Global Shell Aliases */
+  --bg-page: var(--bg-canvas);
+  --bg-card: var(--white);
+  --bg-subtle: var(--bg-surface);
+  --bg-muted: var(--surface-inset);
+
+  /* Backward Compatibility Aliases for Existing Doctor Code */
+  --navy-950: #051329;
+  --navy-900: var(--main-text);
+  --navy-800: var(--deep-indigo);
+  --navy-700: #2C4854;
+  --navy-600: var(--muted-text);
+
+  --slate-900: var(--main-text);
+  --slate-800: #1E293B;
+  --slate-700: #2C4854;
+  --slate-600: var(--muted-text);
+  --slate-500: var(--muted-text);
+  --slate-400: #87A1AF;
+  --slate-300: var(--border-medium);
+  --slate-200: var(--border-medium);
+  --slate-100: var(--bg-canvas);
+  --slate-50: var(--lavender-soft);
+
+  --teal-50: var(--lavender-soft);
+  --teal-100: var(--lavender-subtle);
+  --teal-200: var(--lavender-200);
+  --teal-300: var(--lavender-300);
+  --teal-400: #38BACB;
+  --teal-500: var(--hospital-blue);
+  --teal-600: var(--hospital-blue-hover);
+  --teal-700: var(--deep-indigo);
+  --teal-800: #104A52;
+  --teal-900: #0D3B42;
+
+  --blue-50: var(--bg-light-blue);
+  --blue-100: var(--lavender-soft);
+  --blue-200: var(--border-medium);
+  --blue-400: #60A5FA;
+  --blue-500: var(--hospital-blue);
+  --blue-600: var(--hospital-blue);
+  --blue-700: var(--deep-indigo);
+  --blue-800: #1E40AF;
+  --blue-900: #1E3A8A;
 }
 
-/* SwasthSetu visual refresh: preserve clinical behavior while matching the
-   soft aqua/neomorphic doctor_2.0 presentation. */
-.v-card { border-radius: 20px; border-color: rgba(255,255,255,.85); box-shadow: 6px 6px 16px rgba(150,185,198,.28), -6px -6px 16px rgba(255,255,255,.92); }
-.btn-primary, .btn-teal { border-radius: 12px; box-shadow: 0 8px 22px rgba(34,146,160,.24); }
-
+/* Reset & Base */
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
 
-body { background: #ebf5f8; }
-
-body {
-  font-family: var(--font-family);
-  background-color: var(--bg-page);
-  color: var(--slate-800);
+html, body {
+  min-height: 100%;
+  font-family: var(--font-sans);
+  background-color: var(--bg-canvas);
+  color: var(--main-text);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  min-height: 100vh;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* App Shell */
-.app-layout {
-  display: flex;
+/* Application Container Shell */
+.app-container {
+  width: 100%;
   min-height: 100vh;
-  background-color: var(--bg-page);
+  margin: 0;
+  background-color: transparent;
+  position: relative;
+  display: flex;
+  flex-direction: column;
 }
 
 .main-wrapper {
@@ -121,215 +186,565 @@ body {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  position: relative;
+  z-index: 1;
 }
 
 .content-area {
   flex: 1;
-  padding: 24px 36px;
-  max-width: 1540px;
+  padding: 24px 28px 64px 28px;
+  max-width: 1400px;
   width: 100%;
   margin: 0 auto;
 }
 
-/* Card Styles */
+@media (max-width: 1024px) {
+  .content-area {
+    padding: 20px 20px 56px 20px;
+  }
+}
+
+@media (max-width: 768px) {
+  .content-area {
+    padding: 16px 16px 72px 16px;
+  }
+}
+
+/* Typography Hierarchy */
+h1, h2, h3, h4, h5 {
+  color: var(--main-text);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+h1 { font-size: 1.65rem; line-height: 1.25; }
+h2 { font-size: 1.4rem; line-height: 1.3; }
+h3 { font-size: 1.15rem; line-height: 1.35; }
+h4 { font-size: 1rem; line-height: 1.4; }
+
+p {
+  color: var(--muted-text);
+  font-size: 0.92rem;
+}
+
+/* Accessibility Focus Ring */
+:focus-visible {
+  outline: 2px solid var(--hospital-blue);
+  outline-offset: 2px;
+}
+
+/* Utility Animations */
+.fade-in {
+  animation: fadeIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulseGlow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(34, 146, 160, 0.4); }
+  50% { box-shadow: 0 0 0 10px rgba(34, 146, 160, 0); }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+
+/* Clean White & Soft Aqua Neomorphic Cards */
 .v-card {
-  background-color: var(--bg-card);
-  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
   border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-card);
-  padding: 20px 24px;
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  border-radius: var(--radius-lg);
+  padding: 22px 26px;
+  box-shadow: var(--neo-raised-md);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.2s ease;
 }
 
 .v-card:hover {
-  border-color: var(--slate-300);
+  border-color: rgba(255, 255, 255, 1);
+  box-shadow: var(--neo-raised-hover);
 }
 
-/* Primary Action Buttons */
-.btn-primary {
+/* Primary and Action Buttons */
+.btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background-color: var(--blue-600);
-  color: #ffffff;
-  font-weight: 600;
+  font-family: var(--font-sans);
   font-size: 0.92rem;
+  font-weight: 600;
   padding: 10px 20px;
   border-radius: var(--radius-md);
-  border: none;
+  border: 1px solid transparent;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+              background-color 0.18s ease,
+              border-color 0.18s ease,
+              color 0.18s ease;
   text-decoration: none;
+  user-select: none;
 }
 
-.btn-primary:hover {
-  background-color: var(--blue-700);
-  box-shadow: 0 4px 12px rgba(29, 78, 216, 0.25);
-  transform: translateY(-1px);
+.btn:hover:not(:disabled) {
+  transform: translateY(-1.5px);
 }
 
-.btn-primary:active {
-  transform: translateY(0);
+.btn:active:not(:disabled) {
+  transform: translateY(0.5px);
 }
 
-.btn-teal {
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* Gentle Medical Teal Primary Button (Matches Patient & Lab CTAs) */
+.btn-primary,
+.btn-hospital-blue {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background-color: var(--teal-500);
-  color: #ffffff;
-  font-weight: 600;
+  background: var(--brand-gradient);
+  color: #FFFFFF;
+  font-family: var(--font-sans);
   font-size: 0.92rem;
+  font-weight: 600;
   padding: 10px 20px;
   border-radius: var(--radius-md);
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.35);
   cursor: pointer;
-  transition: all 0.2s ease;
+  box-shadow: var(--neo-btn-primary);
+  text-decoration: none;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.btn-teal:hover {
-  background-color: var(--teal-600);
-  box-shadow: 0 4px 12px rgba(0, 168, 132, 0.25);
-  transform: translateY(-1px);
+.btn-primary:hover:not(:disabled),
+.btn-hospital-blue:hover:not(:disabled) {
+  background: linear-gradient(135deg, #3DC3D2 0%, #289EA0 50%, #176B76 100%);
+  box-shadow: var(--neo-btn-primary-hover);
+  transform: translateY(-1.5px);
 }
 
+.btn-primary:active:not(:disabled),
+.btn-hospital-blue:active:not(:disabled) {
+  transform: translateY(0.5px);
+  box-shadow: var(--neo-btn-primary-active);
+}
+
+/* Secondary / Soft Raised Button */
 .btn-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background-color: var(--slate-100);
-  color: var(--slate-700);
-  font-weight: 600;
+  background: var(--surface-raised);
+  color: var(--main-text);
+  font-family: var(--font-sans);
   font-size: 0.92rem;
+  font-weight: 600;
   padding: 10px 18px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--slate-200);
+  border: 1px solid var(--border-subtle);
   cursor: pointer;
+  box-shadow: var(--neo-raised-sm);
   transition: all 0.2s ease;
 }
 
-.btn-secondary:hover {
-  background-color: var(--slate-200);
-  color: var(--slate-800);
+.btn-secondary:hover:not(:disabled) {
+  background: linear-gradient(145deg, #FFFFFF, #E8F4F7);
+  border-color: rgba(255, 255, 255, 1);
+  color: var(--hospital-blue);
+  box-shadow: var(--neo-raised-md);
+  transform: translateY(-1.5px);
 }
 
+.btn-secondary:active:not(:disabled) {
+  transform: translateY(0.5px);
+  box-shadow: var(--neo-inset-sm);
+}
+
+/* Active Consultation Teal Action Button */
+.btn-teal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #28A5B2 0%, #1E8A96 100%);
+  color: #FFFFFF;
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+  font-weight: 600;
+  padding: 10px 20px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(34, 146, 160, 0.3), -2px -2px 8px rgba(255, 255, 255, 0.85);
+  transition: all 0.2s ease;
+}
+
+.btn-teal:hover:not(:disabled) {
+  background: linear-gradient(135deg, #38BACB 0%, #16747F 100%);
+  box-shadow: 0 8px 22px rgba(34, 146, 160, 0.4), -3px -3px 10px rgba(255, 255, 255, 0.95);
+  transform: translateY(-1.5px);
+}
+
+/* Danger / Close Action Button */
 .btn-danger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background-color: #ef4444;
-  color: #ffffff;
-  font-weight: 600;
+  background: linear-gradient(135deg, #EF4444 0%, #DC2626 100%);
+  color: #FFFFFF;
+  font-family: var(--font-sans);
   font-size: 0.92rem;
+  font-weight: 600;
   padding: 10px 20px;
   border-radius: var(--radius-md);
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.25);
   cursor: pointer;
+  box-shadow: 0 6px 18px rgba(220, 38, 38, 0.3), -2px -2px 8px rgba(255, 255, 255, 0.85);
   transition: all 0.2s ease;
 }
 
-.btn-danger:hover {
-  background-color: #dc2626;
-  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.25);
+.btn-danger:hover:not(:disabled) {
+  background: linear-gradient(135deg, #F87171 0%, #B91C1C 100%);
+  box-shadow: 0 8px 22px rgba(220, 38, 38, 0.4);
+  transform: translateY(-1.5px);
 }
 
-/* Badge System */
-.badge {
+/* Status Badges & Pills */
+.badge,
+.status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   font-size: 0.74rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 3px 10px;
+  letter-spacing: 0.03em;
+  padding: 4px 11px;
   border-radius: var(--radius-full);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 2px 2px 5px rgba(150, 185, 198, 0.22), -2px -2px 5px rgba(255, 255, 255, 0.95), inset 0 1px 1px rgba(255, 255, 255, 0.8);
 }
 
 .badge-new {
-  background-color: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #bfdbfe;
+  background-color: var(--status-normal-bg);
+  color: var(--hospital-blue);
+  border-color: rgba(255, 255, 255, 0.9);
 }
 
 .badge-revisiting {
-  background-color: #fdf4ff;
-  color: #9333ea;
-  border: 1px solid #f0abfc;
+  background-color: var(--lavender-soft);
+  color: var(--deep-indigo);
+  border-color: rgba(255, 255, 255, 0.9);
 }
 
 .badge-waiting {
-  background-color: #fefce8;
-  color: #854d0e;
-  border: 1px solid #fef08a;
+  background-color: var(--status-waiting-bg);
+  color: var(--status-waiting-text);
+  border-color: rgba(255, 255, 255, 0.9);
 }
 
 .badge-reviewing {
-  background-color: #eff6ff;
-  color: #1e40af;
-  border: 1px solid #93c5fd;
+  background-color: #E2F1F5;
+  color: var(--deep-indigo);
+  border-color: rgba(255, 255, 255, 0.9);
 }
 
 .badge-calling {
-  background-color: #ecfdf5;
-  color: #065f46;
-  border: 1px solid #6ee7b7;
-  animation: pulseCalling 2s infinite ease-in-out;
+  background-color: #E6F7F2;
+  color: #0D9488;
+  border-color: rgba(255, 255, 255, 0.9);
+  animation: pulseGlow 2s infinite ease-in-out;
 }
 
 .badge-completed {
-  background-color: #f1f5f9;
-  color: #475569;
-  border: 1px solid #cbd5e1;
+  background-color: var(--status-expired-bg);
+  color: var(--status-expired-text);
+  border-color: rgba(255, 255, 255, 0.9);
 }
 
-/* Dual Column Comparison Grid */
-.dual-intake-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
+/* Recessed Inset Wells for Forms and Inputs */
+input[type="text"],
+input[type="search"],
+input[type="password"],
+input[type="tel"],
+input[type="email"],
+input[type="number"],
+textarea,
+select {
+  background-color: var(--surface-inset) !important;
+  border: 1px solid var(--border-inset) !important;
+  border-radius: var(--radius-md) !important;
+  color: var(--main-text) !important;
+  font-family: var(--font-sans) !important;
+  box-shadow: var(--neo-inset-md) !important;
+  outline: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
 }
 
-/* Animations */
-@keyframes pulseCalling {
-  0%, 100% {
-    transform: scale(1);
-    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4);
+input[type="text"]::placeholder,
+input[type="search"]::placeholder,
+input[type="password"]::placeholder,
+input[type="tel"]::placeholder,
+input[type="email"]::placeholder,
+textarea::placeholder {
+  color: var(--muted-text);
+  opacity: 0.8;
+}
+
+input[type="text"]:focus,
+input[type="search"]:focus,
+input[type="password"]:focus,
+input[type="tel"]:focus,
+input[type="email"]:focus,
+input[type="number"]:focus,
+textarea:focus,
+select:focus {
+  background-color: #E8F4F7 !important;
+  border-color: var(--hospital-blue) !important;
+  box-shadow: var(--neo-inset-focus) !important;
+}
+
+/* Top Doctor Navbar (CarePlus Medical Soft Aqua Style) */
+.doctor-navbar {
+  width: 100%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(235, 245, 248, 0.96) 100%);
+  border-bottom: 1px solid var(--border-subtle);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 4px 18px rgba(150, 185, 198, 0.25), inset 0 -1px 1px rgba(255, 255, 255, 0.9);
+}
+
+.doctor-navbar-inner {
+  max-width: 1400px;
+  width: 100%;
+  height: 70px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 28px;
+}
+
+@media (max-width: 767px) {
+  .doctor-navbar-inner {
+    padding: 0 16px;
+    height: 64px;
   }
-  50% {
-    transform: scale(1.02);
-    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+}
+
+.brand-section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.brand-icon-box {
+  width: 42px;
+  height: 42px;
+  background: var(--brand-gradient);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  box-shadow: 3px 3px 8px rgba(34, 146, 160, 0.35), -2px -2px 6px rgba(255, 255, 255, 0.9), inset 0 1px 1px rgba(255, 255, 255, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  flex-shrink: 0;
+}
+
+.brand-title-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.brand-name {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--main-text);
+  letter-spacing: -0.02em;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  line-height: 1.2;
+}
+
+.brand-version {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #FFFFFF;
+  background: linear-gradient(135deg, #28A5B2 0%, #1E8A96 100%);
+  padding: 2px 7px;
+  border-radius: 6px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: 1px 1px 3px rgba(34, 146, 160, 0.3);
+}
+
+.brand-subtitle {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--muted-text);
+  letter-spacing: 0.01em;
+}
+
+/* Desktop Navigation Inset Pill Well */
+.navbar-desktop-nav {
+  display: none;
+}
+
+@media (min-width: 820px) {
+  .navbar-desktop-nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background-color: var(--surface-inset);
+    box-shadow: var(--neo-inset-sm);
+    padding: 4px 6px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .desktop-nav-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 15px;
+    border-radius: var(--radius-full);
+    color: var(--muted-text);
+    text-decoration: none;
+    font-size: 0.85rem;
+    font-weight: 600;
+    transition: all 0.16s ease;
+  }
+
+  .desktop-nav-link:hover {
+    color: var(--main-text);
+    background-color: rgba(255, 255, 255, 0.7);
+  }
+
+  .desktop-nav-link.active {
+    background: var(--surface-raised);
+    color: var(--hospital-blue);
+    font-weight: 700;
+    box-shadow: var(--neo-raised-sm);
+    border: 1px solid rgba(255, 255, 255, 0.9);
   }
 }
 
-.fade-in {
-  animation: fadeIn 0.25s ease-out forwards;
+.navbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.bounded-shield-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background-color: #E6F7F2;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  color: #0D9488;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 6px 14px;
+  border-radius: var(--radius-full);
+  box-shadow: var(--neo-inset-sm);
 }
 
-/* Profile Dropdown Positioning & Mobile Backdrop */
+.doctor-badge-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 14px 5px 6px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  box-shadow: var(--neo-raised-sm);
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.doctor-badge-btn:hover {
+  box-shadow: var(--neo-raised-md);
+  border-color: rgba(255, 255, 255, 1);
+  transform: translateY(-1px);
+}
+
+.doctor-avatar-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--brand-gradient);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.92rem;
+  box-shadow: 0 2px 6px rgba(34, 146, 160, 0.3);
+}
+
+/* Modals */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(22, 45, 53, 0.45);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+  animation: fadeIn 0.2s ease;
+}
+
+.modal-content {
+  background: linear-gradient(145deg, #FFFFFF 0%, #EBF5F8 100%);
+  border-radius: var(--radius-xl);
+  max-width: 500px;
+  width: 100%;
+  padding: 28px;
+  box-shadow: var(--neo-raised-lg);
+  border: 1px solid var(--border-subtle);
+  position: relative;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+/* Profile Dropdown Container */
 .profile-dropdown-container {
-  animation: dropdownFadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: dropdownFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  background: linear-gradient(145deg, #FFFFFF 0%, #F0F8FA 100%) !important;
+  border: 1px solid var(--border-subtle) !important;
+  box-shadow: var(--neo-raised-lg) !important;
 }
 
 @keyframes dropdownFadeIn {
   from {
     opacity: 0;
-    transform: translateY(-6px) scale(0.98);
+    transform: translateY(-8px) scale(0.97);
   }
   to {
     opacity: 1;
@@ -337,53 +752,82 @@ body {
   }
 }
 
-/* Desktop-First Responsive Breakpoints */
-@media (max-width: 1024px) {
-  .content-area {
-    padding: 20px 20px;
-  }
-  .dual-intake-grid {
-    grid-template-columns: 1fr;
-    gap: 16px;
+/* Stat Cards */
+.doctor-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+@media (min-width: 768px) {
+  .doctor-stats-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px;
   }
 }
 
-@media (max-width: 768px) {
-  .app-layout {
-    flex-direction: column;
-  }
-  .content-area {
-    padding: 16px;
-  }
-  .btn-primary, .btn-teal, .btn-secondary, .btn-danger {
-    min-height: 44px;
-  }
+.stat-card {
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  box-shadow: var(--neo-raised-md);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.18s ease;
 }
 
-@media (max-width: 640px) {
-  .profile-backdrop {
-    display: block !important;
-  }
-  .profile-dropdown-container {
-    position: fixed !important;
-    top: 50% !important;
-    left: 50% !important;
-    right: auto !important;
-    transform: translate(-50%, -50%) !important;
-    width: 90% !important;
-    max-width: 360px !important;
-    max-height: 90vh !important;
-    overflow-y: auto !important;
-    animation: modalFadeIn 0.2s ease-out forwards !important;
-  }
-  @keyframes modalFadeIn {
-    from {
-      opacity: 0;
-      transform: translate(-50%, -46%);
-    }
-    to {
-      opacity: 1;
-      transform: translate(-50%, -50%);
-    }
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--neo-raised-hover);
+  border-color: rgba(255, 255, 255, 1);
+}
+
+.stat-card-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+  box-shadow: var(--neo-raised-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--lavender-soft);
+  color: var(--hospital-blue);
+}
+
+.stat-card:hover .stat-card-icon {
+  transform: scale(1.06);
+}
+
+.stat-card-val {
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: var(--main-text);
+  line-height: 1.1;
+}
+
+.stat-card-lbl {
+  font-size: 0.8rem;
+  color: var(--muted-text);
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+/* Reduced Motion Support */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

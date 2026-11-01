@@ -5,13 +5,14 @@ import { useDoctorAuth } from '../context/DoctorAuthContext';
 
 export const DoctorSidebar = () => {
   const { doctor, queue } = useDoctorAuth();
-  const waitingCount = queue.filter(q => q.status === 'OPEN').length;
+  const waitingCount = queue.filter(q => q.status === 'OPEN' || q.lifecycle_state === 'WAITING').length;
 
   return (
     <aside style={{
-      width: 250,
-      backgroundColor: '#ffffff',
+      width: 260,
+      background: 'linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(235, 245, 248, 0.96) 100%)',
       borderRight: '1px solid var(--border-subtle)',
+      boxShadow: '4px 0 18px rgba(150, 185, 198, 0.15)',
       display: 'flex',
       flexDirection: 'column',
       justifyContent: 'space-between',
@@ -28,13 +29,14 @@ export const DoctorSidebar = () => {
               alignItems: 'center',
               justifyContent: 'space-between',
               padding: '11px 14px',
-              borderRadius: 10,
+              borderRadius: 'var(--radius-md)',
               textDecoration: 'none',
-              fontWeight: 600,
-              fontSize: '0.92rem',
-              color: isActive ? 'var(--blue-700)' : 'var(--slate-600)',
-              backgroundColor: isActive ? 'var(--blue-50)' : 'transparent',
-              border: isActive ? '1px solid var(--blue-200)' : '1px solid transparent',
+              fontWeight: 700,
+              fontSize: '0.9rem',
+              color: isActive ? 'var(--hospital-blue)' : 'var(--muted-text)',
+              backgroundColor: isActive ? 'var(--surface-raised)' : 'transparent',
+              border: isActive ? '1px solid var(--border-subtle)' : '1px solid transparent',
+              boxShadow: isActive ? 'var(--neo-raised-sm)' : 'none',
               transition: 'all 0.15s ease',
             })}
           >
@@ -44,10 +46,10 @@ export const DoctorSidebar = () => {
             </div>
             {waitingCount > 0 && (
               <span style={{
-                backgroundColor: 'var(--blue-600)',
+                backgroundColor: 'var(--hospital-blue)',
                 color: '#ffffff',
-                fontSize: '0.74rem',
-                fontWeight: 700,
+                fontSize: '0.72rem',
+                fontWeight: 800,
                 padding: '2px 8px',
                 borderRadius: 12,
               }}>
@@ -63,13 +65,14 @@ export const DoctorSidebar = () => {
               alignItems: 'center',
               gap: 10,
               padding: '11px 14px',
-              borderRadius: 10,
+              borderRadius: 'var(--radius-md)',
               textDecoration: 'none',
-              fontWeight: 600,
-              fontSize: '0.92rem',
-              color: isActive ? 'var(--blue-700)' : 'var(--slate-600)',
-              backgroundColor: isActive ? 'var(--blue-50)' : 'transparent',
-              border: isActive ? '1px solid var(--blue-200)' : '1px solid transparent',
+              fontWeight: 700,
+              fontSize: '0.9rem',
+              color: isActive ? 'var(--hospital-blue)' : 'var(--muted-text)',
+              backgroundColor: isActive ? 'var(--surface-raised)' : 'transparent',
+              border: isActive ? '1px solid var(--border-subtle)' : '1px solid transparent',
+              boxShadow: isActive ? 'var(--neo-raised-sm)' : 'none',
               transition: 'all 0.15s ease',
             })}
           >
@@ -83,17 +86,18 @@ export const DoctorSidebar = () => {
           <div style={{
             marginTop: 28,
             padding: 16,
-            borderRadius: 12,
-            backgroundColor: 'var(--slate-50)',
-            border: '1px solid var(--slate-200)',
+            borderRadius: 'var(--radius-md)',
+            backgroundColor: 'var(--surface-inset)',
+            border: '1px solid var(--border-inset)',
+            boxShadow: 'var(--neo-inset-sm)',
           }}>
-            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--slate-500)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
+            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--muted-text)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
               Clinic Desk Profile
             </div>
-            <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--navy-900)' }}>
+            <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--main-text)' }}>
               {doctor.name}
             </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--slate-600)', marginTop: 2 }}>
+            <div style={{ fontSize: '0.8rem', color: 'var(--hospital-blue)', fontWeight: 600, marginTop: 2 }}>
               {doctor.specialty || 'General Physician'}
             </div>
             <div style={{
@@ -101,11 +105,11 @@ export const DoctorSidebar = () => {
               alignItems: 'center',
               gap: 6,
               fontSize: '0.78rem',
-              color: 'var(--slate-500)',
+              color: 'var(--muted-text)',
               marginTop: 10,
             }}>
-              <MapPin size={14} color="var(--teal-600)" />
-              <span>Cabin 2 • Desk Standee Live</span>
+              <MapPin size={14} color="var(--hospital-blue)" />
+              <span>Desk Standee Live</span>
             </div>
           </div>
         )}
@@ -114,15 +118,17 @@ export const DoctorSidebar = () => {
       {/* Security & Access Notice */}
       <div style={{
         padding: 12,
-        borderRadius: 10,
-        backgroundColor: '#f8fafc',
-        border: '1px solid var(--slate-200)',
+        borderRadius: 'var(--radius-md)',
+        backgroundColor: 'var(--surface-inset)',
+        border: '1px solid var(--border-inset)',
+        boxShadow: 'var(--neo-inset-sm)',
         fontSize: '0.74rem',
-        color: 'var(--slate-500)',
+        color: 'var(--muted-text)',
+        lineHeight: 1.5,
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, color: 'var(--slate-700)', marginBottom: 4 }}>
-          <ShieldCheck size={14} color="var(--teal-600)" />
-          <span>SwasthSetu 2.0 Security</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, color: 'var(--main-text)', marginBottom: 4 }}>
+          <ShieldCheck size={14} color="#0D9488" />
+          <span>SwasthSetu Security</span>
         </div>
         Doctor queries locked automatically upon consultation closure. Raw audio destroyed.
       </div>

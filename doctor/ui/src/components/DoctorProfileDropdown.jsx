@@ -56,7 +56,6 @@ export const DoctorProfileDropdown = ({ isOpen, onClose }) => {
     const url = URL.createObjectURL(svgBlob);
 
     img.onload = () => {
-      // Solid white background for clear scanner contrast
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -77,14 +76,15 @@ export const DoctorProfileDropdown = ({ isOpen, onClose }) => {
 
   return (
     <>
-      {/* Optional Mobile Backdrop */}
+      {/* Mobile Backdrop */}
       <div
         className="profile-backdrop"
         onClick={onClose}
         style={{
           position: 'fixed',
           inset: 0,
-          backgroundColor: 'rgba(5, 19, 41, 0.45)',
+          backgroundColor: 'rgba(22, 45, 53, 0.45)',
+          backdropFilter: 'blur(4px)',
           zIndex: 998,
           display: 'none',
         }}
@@ -95,17 +95,17 @@ export const DoctorProfileDropdown = ({ isOpen, onClose }) => {
         className="fade-in profile-dropdown-container"
         style={{
           position: 'absolute',
-          top: 'calc(100% + 10px)',
+          top: 'calc(100% + 12px)',
           right: 0,
           width: 380,
           maxWidth: '92vw',
-          backgroundColor: '#ffffff',
-          borderRadius: 18,
-          border: '1px solid var(--border-medium)',
-          boxShadow: '0 16px 36px rgba(10, 37, 64, 0.16)',
+          borderRadius: 'var(--radius-xl)',
+          border: '1px solid var(--border-subtle)',
+          boxShadow: 'var(--neo-raised-lg)',
           zIndex: 999,
-          padding: 22,
-          color: 'var(--navy-900)',
+          padding: 24,
+          color: 'var(--main-text)',
+          background: 'linear-gradient(145deg, #FFFFFF 0%, #EBF5F8 100%)',
         }}
       >
         {/* Header */}
@@ -113,183 +113,183 @@ export const DoctorProfileDropdown = ({ isOpen, onClose }) => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          marginBottom: 16,
-          paddingBottom: 10,
+          marginBottom: 18,
+          paddingBottom: 12,
           borderBottom: '1px solid var(--border-subtle)',
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: '0.94rem', fontWeight: 800, color: 'var(--navy-900)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: '0.96rem', fontWeight: 800, color: 'var(--main-text)' }}>
               Doctor Profile
             </span>
             <span style={{
               fontSize: '0.7rem',
               fontWeight: 700,
-              backgroundColor: 'var(--teal-50)',
-              color: 'var(--teal-800)',
-              padding: '2px 8px',
-              borderRadius: 12,
+              backgroundColor: 'var(--status-normal-bg)',
+              color: '#0D9488',
+              padding: '2px 9px',
+              borderRadius: 'var(--radius-full)',
+              border: '1px solid rgba(255, 255, 255, 0.9)',
             }}>
-              Active Identity
+              Active Desk
             </span>
           </div>
           <button
             onClick={onClose}
             style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--slate-400)',
+              background: 'var(--surface-raised)',
+              border: '1px solid var(--border-subtle)',
+              boxShadow: 'var(--neo-raised-sm)',
+              color: 'var(--muted-text)',
               cursor: 'pointer',
-              padding: 4,
-              borderRadius: 6,
+              padding: 5,
+              borderRadius: 8,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              transition: 'all 0.15s ease',
             }}
             title="Close"
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
 
         {/* Doctor Information Card */}
-        <div style={{
-          textAlign: 'center',
-          marginBottom: 18,
-        }}>
+        <div style={{ textAlign: 'center', marginBottom: 18 }}>
           <div style={{
-            width: 52,
-            height: 52,
+            width: 56,
+            height: 56,
             borderRadius: '50%',
-            backgroundColor: 'var(--navy-900)',
-            color: '#ffffff',
+            background: 'var(--brand-gradient)',
+            color: '#FFFFFF',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             fontWeight: 800,
-            fontSize: '1.3rem',
-            margin: '0 auto 10px auto',
-            boxShadow: '0 4px 10px rgba(10, 37, 64, 0.2)',
+            fontSize: '1.35rem',
+            margin: '0 auto 12px auto',
+            boxShadow: 'var(--neo-btn-primary)',
+            border: '2px solid rgba(255, 255, 255, 0.9)',
           }}>
             {initial}
           </div>
-          <h3 style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--navy-900)', marginBottom: 2 }}>
+          <h3 style={{ fontSize: '1.18rem', fontWeight: 800, color: 'var(--main-text)', marginBottom: 2 }}>
             {doctorName}
           </h3>
-          <p style={{ fontSize: '0.84rem', color: 'var(--teal-700)', fontWeight: 600 }}>
+          <p style={{ fontSize: '0.86rem', color: 'var(--hospital-blue)', fontWeight: 600 }}>
             {specialty}
           </p>
-          <p style={{ fontSize: '0.78rem', color: 'var(--slate-500)', marginTop: 2 }}>
-            {clinicName} • Cabin 2
+          <p style={{ fontSize: '0.78rem', color: 'var(--muted-text)', marginTop: 2 }}>
+            {clinicName} • Consultation Desk
           </p>
         </div>
 
         {/* Doctor Code Box with Copy */}
         <div style={{
-          backgroundColor: 'var(--slate-50)',
-          borderRadius: 12,
+          backgroundColor: 'var(--surface-inset)',
+          borderRadius: 'var(--radius-md)',
           padding: '10px 14px',
-          border: '1px solid var(--slate-200)',
+          border: '1px solid var(--border-inset)',
+          boxShadow: 'var(--neo-inset-sm)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           marginBottom: 18,
         }}>
           <div>
-            <div style={{ fontSize: '0.7rem', color: 'var(--slate-500)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.04em' }}>
-              Doctor Code
+            <div style={{ fontSize: '0.7rem', color: 'var(--muted-text)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.04em' }}>
+              Doctor Desk Code
             </div>
-            <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--navy-950)', letterSpacing: '0.06em' }}>
+            <div style={{
+              fontSize: '1.05rem',
+              fontWeight: 800,
+              fontFamily: 'var(--font-mono)',
+              color: 'var(--hospital-blue)',
+              letterSpacing: '0.02em',
+              marginTop: 1,
+            }}>
               {doctorCode}
             </div>
           </div>
           <button
             onClick={handleCopy}
+            className="btn-secondary"
             style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
               padding: '6px 12px',
-              backgroundColor: copied ? '#ecfdf5' : '#ffffff',
-              color: copied ? '#059669' : 'var(--blue-700)',
-              border: copied ? '1px solid #6ee7b7' : '1px solid var(--blue-200)',
+              fontSize: '0.76rem',
               borderRadius: 8,
-              fontSize: '0.78rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
             }}
+            title="Copy doctor code"
           >
-            {copied ? (
-              <>
-                <Check size={14} />
-                <span>Copied</span>
-              </>
-            ) : (
-              <>
-                <Copy size={13} />
-                <span>Copy</span>
-              </>
-            )}
+            {copied ? <Check size={14} color="#0D9488" /> : <Copy size={14} />}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
           </button>
         </div>
 
-         {/* Doctor's unique, scannable patient-routing QR code */}
+        {/* QR Code Standee Preview Card */}
         <div style={{
-          padding: 14,
-          backgroundColor: '#ffffff',
-          borderRadius: 14,
-          border: '1px solid var(--slate-200)',
+          background: 'var(--white)',
+          borderRadius: 'var(--radius-md)',
+          padding: 16,
+          border: '1px solid var(--border-subtle)',
+          boxShadow: 'var(--neo-raised-sm)',
           textAlign: 'center',
-          marginBottom: 16,
-          boxShadow: '0 2px 6px rgba(0,0,0,0.03)',
+          marginBottom: 18,
         }}>
-          <div style={{
-            maxWidth: 160,
-            margin: '0 auto 10px auto',
-          }}>
-             <QRCodeSVG id="doctor-profile-qr-svg" value={scanUrl} size={160} bgColor="#ffffff" fgColor="#0a2540" level="H" includeMargin />
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--muted-text)', marginBottom: 10 }}>
+            Patient Check-In QR Standee
           </div>
 
-          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--navy-900)' }}>
-            Scan to consult {doctorName}
+          <div style={{
+            display: 'inline-block',
+            padding: 12,
+            backgroundColor: '#ffffff',
+            borderRadius: 12,
+            boxShadow: '0 2px 8px rgba(150, 185, 198, 0.25)',
+            border: '1px solid var(--border-subtle)',
+          }}>
+            <QRCodeSVG
+              id="doctor-profile-qr-svg"
+              value={scanUrl}
+              size={150}
+              level="H"
+              includeMargin={false}
+            />
           </div>
-           <div style={{ fontSize: '0.74rem', color: 'var(--slate-500)', marginTop: 2 }}>
-             Patients scan this QR to join your consultation queue
-           </div>
-           <div style={{ fontSize: '0.67rem', color: 'var(--slate-400)', marginTop: 5, wordBreak: 'break-all' }}>{scanUrl}</div>
+
+          <div style={{ fontSize: '0.72rem', color: 'var(--muted-text)', marginTop: 8 }}>
+            Point patient here to begin automated symptom intake
+          </div>
         </div>
 
-        {/* Download Clinic QR Action Button */}
+        {/* Action Controls */}
         <button
           onClick={handleDownloadQR}
-          className="btn-secondary"
+          className="btn-primary"
           style={{
             width: '100%',
-            padding: '9px 0',
-            fontSize: '0.84rem',
-            marginBottom: 10,
-            cursor: 'pointer',
+            padding: '11px 16px',
+            fontSize: '0.88rem',
+            borderRadius: 'var(--radius-md)',
           }}
-          title={`Download doctor QR code as doctor-qr-${doctorCode}.png`}
         >
-          <Download size={15} color="var(--navy-900)" />
-          <span>Download Clinic QR</span>
+          <Download size={15} />
+          <span>Download QR Standee Image</span>
         </button>
 
-        {/* Privacy Note */}
         <div style={{
+          marginTop: 14,
+          paddingTop: 10,
+          borderTop: '1px solid var(--border-subtle)',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'center',
           gap: 6,
+          justifyContent: 'center',
           fontSize: '0.72rem',
-          color: 'var(--slate-500)',
-          textAlign: 'center',
-          paddingTop: 8,
-          borderTop: '1px solid var(--border-subtle)',
+          color: 'var(--muted-text)',
         }}>
-          <Shield size={12} color="var(--teal-600)" />
-          <span>Doctor identity linked exclusively to your queue</span>
+          <Shield size={12} color="var(--hospital-blue)" />
+          <span>Bounded Session Protected • SwasthSetu Engine</span>
         </div>
       </div>
     </>

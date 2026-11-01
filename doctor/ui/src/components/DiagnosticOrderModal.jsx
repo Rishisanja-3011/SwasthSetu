@@ -72,16 +72,17 @@ export const DiagnosticOrderModal = ({ encounterId, isOpen, onClose, onOrderCrea
         if (event.target === event.currentTarget && !submitting) onClose();
       }}
       style={{
-       position: 'fixed',
-       inset: 0,
-       backgroundColor: 'rgba(5, 19, 41, 0.65)',
-       display: 'flex',
-       alignItems: 'center',
-       justifyContent: 'center',
-       zIndex: 2000,
-       padding: 16,
-       overflowY: 'auto',
-       isolation: 'isolate',
+        position: 'fixed',
+        inset: 0,
+        backgroundColor: 'rgba(22, 45, 53, 0.45)',
+        backdropFilter: 'blur(8px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 2000,
+        padding: 16,
+        overflowY: 'auto',
+        isolation: 'isolate',
       }}
     >
       <div
@@ -91,38 +92,42 @@ export const DiagnosticOrderModal = ({ encounterId, isOpen, onClose, onOrderCrea
         aria-modal="true"
         aria-labelledby="diagnostic-order-title"
         onMouseDown={(event) => event.stopPropagation()}
-        className="v-card"
+        className="fade-in"
         style={{
-         maxWidth: 500,
-         width: '100%',
-         maxHeight: 'calc(100vh - 32px)',
-         overflowY: 'auto',
-         backgroundColor: '#ffffff',
-         padding: 24,
-         borderRadius: 16,
-         border: '1px solid var(--border-subtle)',
-         boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.25)',
+          maxWidth: 520,
+          width: '100%',
+          maxHeight: 'calc(100vh - 32px)',
+          overflowY: 'auto',
+          backgroundColor: 'var(--white)',
+          background: 'linear-gradient(145deg, #FFFFFF 0%, #EBF5F8 100%)',
+          padding: 28,
+          borderRadius: 'var(--radius-xl)',
+          border: '1px solid var(--border-subtle)',
+          boxShadow: 'var(--neo-raised-lg)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{
-              width: 36,
-              height: 36,
-              borderRadius: 10,
-              backgroundColor: 'var(--teal-50)',
-              color: 'var(--teal-700)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 12,
+                background: 'var(--brand-gradient)',
+                color: '#ffffff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: 'var(--neo-btn-primary)',
+              }}
+            >
               <FlaskConical size={20} />
             </div>
             <div>
-              <h3 id="diagnostic-order-title" style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--navy-900)' }}>
+              <h3 id="diagnostic-order-title" style={{ fontSize: '1.18rem', fontWeight: 800, color: 'var(--main-text)', margin: 0 }}>
                 Create Diagnostic Order
               </h3>
-              <div style={{ fontSize: '0.78rem', color: 'var(--slate-500)' }}>
+              <div style={{ fontSize: '0.8rem', color: 'var(--muted-text)', marginTop: 2 }}>
                 Order lab investigation for this consultation encounter
               </div>
             </div>
@@ -132,25 +137,40 @@ export const DiagnosticOrderModal = ({ encounterId, isOpen, onClose, onOrderCrea
             onClick={onClose}
             disabled={submitting}
             aria-label="Close diagnostic order dialog"
-            style={{ background: 'none', border: 'none', cursor: submitting ? 'not-allowed' : 'pointer', color: 'var(--slate-400)' }}
+            style={{
+              background: 'var(--surface-raised)',
+              border: '1px solid var(--border-subtle)',
+              boxShadow: 'var(--neo-raised-sm)',
+              cursor: submitting ? 'not-allowed' : 'pointer',
+              color: 'var(--muted-text)',
+              padding: 6,
+              borderRadius: 8,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              transition: 'all 0.15s ease',
+            }}
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
 
         {error && (
-          <div style={{
-            padding: 10,
-            borderRadius: 8,
-            backgroundColor: '#fef2f2',
-            border: '1px solid #fecaca',
-            color: '#dc2626',
-            fontSize: '0.84rem',
-            marginBottom: 14,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-          }}>
+          <div
+            style={{
+              padding: '10px 14px',
+              borderRadius: 'var(--radius-md)',
+              backgroundColor: 'var(--status-danger-bg)',
+              border: '1px solid #FECACA',
+              color: 'var(--status-danger-text)',
+              fontSize: '0.84rem',
+              fontWeight: 600,
+              marginBottom: 16,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
             <AlertCircle size={16} />
             <span>{error}</span>
           </div>
@@ -158,14 +178,28 @@ export const DiagnosticOrderModal = ({ encounterId, isOpen, onClose, onOrderCrea
 
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: 16 }}>
-            <label htmlFor="diagnostic-test-type" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--slate-700)', marginBottom: 6 }}>
+            <label
+              htmlFor="diagnostic-test-type"
+              style={{
+                display: 'block',
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                color: 'var(--main-text)',
+                marginBottom: 6,
+              }}
+            >
               Test Capability / Panel
             </label>
             <select
               id="diagnostic-test-type"
               value={testType}
               onChange={(event) => setTestType(event.target.value)}
-              style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border-medium)', fontSize: '0.9rem', backgroundColor: '#ffffff', color: 'var(--navy-900)', fontWeight: 600 }}
+              style={{
+                width: '100%',
+                padding: '11px 14px',
+                fontSize: '0.9rem',
+                fontWeight: 600,
+              }}
             >
               <option value="CBC">Complete Blood Count (CBC) - Standard Hematology</option>
               <option value="HEMOGLOBIN_HPLC">Hemoglobin (HPLC) / Thalassemia Screen</option>
@@ -174,7 +208,16 @@ export const DiagnosticOrderModal = ({ encounterId, isOpen, onClose, onOrderCrea
           </div>
 
           <div style={{ marginBottom: 20 }}>
-            <label htmlFor="diagnostic-clinical-notes" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--slate-700)', marginBottom: 6 }}>
+            <label
+              htmlFor="diagnostic-clinical-notes"
+              style={{
+                display: 'block',
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                color: 'var(--main-text)',
+                marginBottom: 6,
+              }}
+            >
               Clinical Notes &amp; Indications
             </label>
             <textarea
@@ -182,18 +225,37 @@ export const DiagnosticOrderModal = ({ encounterId, isOpen, onClose, onOrderCrea
               value={clinicalNotes}
               onChange={(event) => setClinicalNotes(event.target.value)}
               rows={3}
-              style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border-medium)', fontSize: '0.88rem', fontFamily: 'inherit', color: 'var(--navy-900)', resize: 'vertical' }}
-              placeholder="Specify symptoms or test indications..."
+              style={{
+                width: '100%',
+                padding: '11px 14px',
+                fontSize: '0.9rem',
+                resize: 'vertical',
+              }}
+              placeholder="Specify clinical observations, suspected condition, or testing rationale..."
             />
           </div>
 
-          <div style={{ padding: 12, borderRadius: 8, backgroundColor: 'var(--slate-50)', border: '1px solid var(--slate-200)', marginBottom: 20, fontSize: '0.76rem', color: 'var(--slate-600)' }}>
-            <strong>Diagnostic Workflow:</strong> The patient can take this order to any registered laboratory and approve the laboratory identity-sharing request.
+          <div
+            style={{
+              padding: '12px 16px',
+              borderRadius: 'var(--radius-md)',
+              backgroundColor: 'var(--surface-inset)',
+              boxShadow: 'var(--neo-inset-sm)',
+              border: '1px solid var(--border-inset)',
+              marginBottom: 22,
+              fontSize: '0.78rem',
+              color: 'var(--muted-text)',
+              lineHeight: 1.5,
+            }}
+          >
+            <strong style={{ color: 'var(--hospital-blue)' }}>Diagnostic Workflow:</strong> The patient takes this order to any registered laboratory. The laboratory scans the patient's QR code and can only view this specific requisition.
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-            <button type="button" onClick={onClose} className="btn-secondary" disabled={submitting}>Cancel</button>
-            <button type="submit" className="btn-teal" disabled={submitting}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
+            <button type="button" onClick={onClose} className="btn-secondary" disabled={submitting}>
+              Cancel
+            </button>
+            <button type="submit" className="btn-primary" disabled={submitting}>
               {submitting ? 'Creating Order...' : 'Create Diagnostic Order'}
             </button>
           </div>
