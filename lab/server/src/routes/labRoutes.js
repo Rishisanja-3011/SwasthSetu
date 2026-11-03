@@ -33,7 +33,7 @@ function handle(action) {
   };
 }
 
-for (const name of ['reportId', 'observationId', 'resourceId']) {
+for (const name of ['reportId', 'observationId', 'resourceId', 'grantId']) {
   router.param(name, (req, res, next, value) => {
     if (!mongoose.isValidObjectId(value)) {
       return res.status(404).json({ success: false, error: 'RESOURCE_NOT_FOUND' });
@@ -83,13 +83,19 @@ function reportSummary(report, active = false) {
     extraction_validation: report.extraction_validation,
     extraction_patient_context: report.extraction_patient_context,
     extraction_identity_check: report.extraction_identity_check,
+    request_source: report.request_source || (report.diagnostic_order_id ? 'DOCTOR_ORDER' : 'PATIENT_INITIATED'),
+    cancellation_reason: report.cancellation_reason || null,
+    cancelled_at: report.cancelled_at || null,
     ...(active ? { original_file_name: report.original_file_name, report_hash: report.report_hash } : {}),
   };
 }
 
 function extractionObservation(test, source) {
   const reference = test.reference_parsed || {};
-  const value = Number(test.value);
+  const numericValue = test.value === null || test.value === undefined || test.value === ''
+    ? null
+    : Number(test.value);
+  const value = Number.isFinite(numericValue) ? numericValue : null;
   const confidence = Number(
     test.extraction_confidence
       ?? source?.ocr_confidence
@@ -167,6 +173,10 @@ async function activeReport(req, reportId, session = null) {
   return { report, grant };
 }
 
+function grantTestType(grant) {
+  return grant.diagnostic_order_id?.test_type || grant.requested_test_type || null;
+}
+
 function checkRevision(req, report) {
   if (!Number.isInteger(req.body.workflow_revision) || req.body.workflow_revision < 0) fail(400, 'REPORT_REVISION_REQUIRED');
   if (req.body.workflow_revision !== (report.workflow_revision || 0)) fail(409, 'REPORT_CHANGED');
@@ -211,7 +221,7 @@ async function prepareReportUpload(req, reportId, retainFailure = false, expecte
     };
   }
   const tests = Array.isArray(extraction.tests) ? extraction.tests : [];
-  const observations = tests.filter((test) => test && test.value != null && test.value !== '' && Number.isFinite(Number(test.value)))
+  const observations = tests.filter((test) => test && test.canonical_name)
     .map((test) => extractionObservation(test, extraction.source));
   const identityCheck = reportIdentityCheck(extraction.patient, expectedPatient);
   const extractionBlockers = Array.isArray(extraction.publish_blocking_reasons)
@@ -327,14 +337,19 @@ router.get('/dashboard/:labId', handle(async (req, res) => {
   const worklist = grants.map((grant) => {
     const report = reportsByGrant.get(String(grant._id));
     const active = grant.status === 'ACTIVE' && !grant.published_report_id && report?.status !== 'PUBLISHED';
+    const grantStatus = grant.status === 'CANCELLED' ? 'CANCELLED' : active ? 'ACTIVE' : 'EXPIRED';
     if (active && report && String(report.patient_id) === String(grant.patient_id?._id)) activeReportIds.add(String(report._id));
     return {
-      grant_id: grant._id, grant_status: active ? 'ACTIVE' : 'EXPIRED',
+      grant_id: grant._id, grant_status: grantStatus,
       granted_at: grant.granted_at || grant._id.getTimestamp(),
       patient: active ? identity(grant.patient_id) : null,
       diagnostic_order: active ? orderSummary(grant.diagnostic_order_id) : null,
+      request_source: grant.request_source || (grant.diagnostic_order_id ? 'DOCTOR_ORDER' : 'PATIENT_INITIATED'),
+      test_type: grantTestType(grant),
       report_id: report?._id || grant.published_report_id,
       published_report: grant.published_report_id ? { _id: grant.published_report_id } : null,
+      cancellation_reason: grant.cancellation_reason || report?.cancellation_reason || null,
+      cancelled_at: grant.cancelled_at || report?.cancelled_at || null,
     };
   });
   res.json({
@@ -361,7 +376,92 @@ router.get('/grant/:grantId/patient-identity', enforceActiveLabGrant, handle(asy
     resource_id: String(grant._id), patient_id: grant.patient_id._id,
     outcome: 'SUCCESS', details: { fields_exposed: Object.keys(identity(grant.patient_id)) },
   });
-  res.json({ success: true, grant_status: 'ACTIVE', identity: identity(grant.patient_id), order: orderSummary(grant.diagnostic_order_id) });
+  res.json({
+    success: true,
+    grant_status: 'ACTIVE',
+    identity: identity(grant.patient_id),
+    order: orderSummary(grant.diagnostic_order_id),
+    request_source: grant.request_source || (grant.diagnostic_order_id ? 'DOCTOR_ORDER' : 'PATIENT_INITIATED'),
+    test_type: grantTestType(grant),
+  });
+}));
+
+router.post('/grant/:grantId/cancel', handle(async (req, res) => {
+  const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
+  if (!reason) fail(400, 'CANCELLATION_REASON_REQUIRED');
+  if (reason.length > 1000) fail(400, 'CANCELLATION_REASON_TOO_LONG');
+
+  let cancelledGrant;
+  await mongoose.connection.transaction(async (session) => {
+    cancelledGrant = await LabAccessGrant.findOne({
+      _id: req.params.grantId,
+      laboratory_id: req.laboratory._id,
+      status: 'ACTIVE',
+      published_report_id: null,
+    }).session(session);
+    if (!cancelledGrant) fail(404, 'ACTIVE_GRANT_NOT_FOUND');
+
+    const cancelledAt = new Date();
+    cancelledGrant.status = 'CANCELLED';
+    cancelledGrant.cancellation_reason = reason;
+    cancelledGrant.cancelled_at = cancelledAt;
+    cancelledGrant.cancelled_by = String(req.auth.sub);
+    await cancelledGrant.save({ session });
+
+    let report = null;
+    if (cancelledGrant.report_id) {
+      report = await DiagnosticReport.findOne({
+        _id: cancelledGrant.report_id,
+        laboratory_id: req.laboratory._id,
+        patient_id: cancelledGrant.patient_id,
+        status: { $ne: 'PUBLISHED' },
+      }).session(session);
+      if (report) {
+        report.status = 'CANCELLED';
+        report.cancellation_reason = reason;
+        report.cancelled_at = cancelledAt;
+        report.cancelled_by = String(req.auth.sub);
+        report.workflow_revision = (report.workflow_revision || 0) + 1;
+        await report.save({ session });
+      }
+    }
+
+    await Notification.create([{
+      patient_id: cancelledGrant.patient_id,
+      type: 'REPORT_REQUEST_CANCELLED',
+      title: `${grantTestType(cancelledGrant) || 'Laboratory'} report request cancelled`,
+      message: `The laboratory cancelled your ${grantTestType(cancelledGrant) || 'diagnostic'} report request. Reason: ${reason}`,
+      diagnostic_order_id: cancelledGrant.diagnostic_order_id || null,
+      report_id: report?._id || cancelledGrant.report_id || null,
+      lab_access_grant_id: cancelledGrant._id,
+      cancellation_reason: reason,
+    }], { session, ordered: true });
+
+    await AuditEvent.create([{
+      actor_type: 'LABORATORY',
+      actor_id: String(req.laboratory._id),
+      action: 'LAB_REPORT_REQUEST_CANCELLED',
+      resource_type: 'LabAccessGrant',
+      resource_id: String(cancelledGrant._id),
+      patient_id: cancelledGrant.patient_id,
+      outcome: 'SUCCESS',
+      details: {
+        cancellation_reason: reason,
+        report_id: report?._id || cancelledGrant.report_id || null,
+        request_source: cancelledGrant.request_source,
+      },
+    }], { session, ordered: true });
+  });
+
+  res.json({
+    success: true,
+    grant: {
+      id: cancelledGrant._id,
+      status: cancelledGrant.status,
+      cancellation_reason: cancelledGrant.cancellation_reason,
+      cancelled_at: cancelledGrant.cancelled_at,
+    },
+  });
 }));
 
 router.post(['/upload-report', '/generate-report'], enforceActiveLabGrant, handle(async (req, res) => {
@@ -383,8 +483,9 @@ router.post(['/upload-report', '/generate-report'], enforceActiveLabGrant, handl
       if (!active) fail(409, 'GRANT_CHANGED');
       [report] = await DiagnosticReport.create([{
         _id: reportId, patient_id: grant.patient_id._id, laboratory_id: req.laboratory._id,
-        lab_access_grant_id: grant._id, diagnostic_order_id: grant.diagnostic_order_id?._id || null,
-         ...fields, test_type: grant.diagnostic_order_id?.test_type || 'CBC',
+         lab_access_grant_id: grant._id, diagnostic_order_id: grant.diagnostic_order_id?._id || null,
+          request_source: grant.request_source || (grant.diagnostic_order_id ? 'DOCTOR_ORDER' : 'PATIENT_INITIATED'),
+          ...fields, test_type: grant.diagnostic_order_id?.test_type || grant.requested_test_type,
        }], { session });
         await ReportFile.create([metadata], { session });
         if (observations.length) {

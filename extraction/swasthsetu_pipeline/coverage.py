@@ -31,6 +31,10 @@ from extraction.swasthsetu_pipeline.test_registry import (
     CANONICAL_PANEL,
 )
 
+SUPPORTED_CBC_MARKERS = {
+    name for name, panel in CANONICAL_PANEL.items() if panel == "CBC"
+}
+
 
 # =========================================================
 # PANEL DEFINITIONS
@@ -175,8 +179,13 @@ def check_cbc_coverage(tests: list) -> dict:
         bc_duplicates  = pp["duplicate_markers"]
         bc_pct         = pp["coverage_percent"]
     else:
-        bc_expected = bc_detected = 0
-        bc_missing = bc_detected_mk = bc_duplicates = []
+        # Preserve the historical flat CBC contract when no recognised panel
+        # is present. The dynamic panel map still reports NO_COVERAGE, while
+        # older callers continue to see the 14 CBC markers they expect.
+        bc_expected = len(SUPPORTED_CBC_MARKERS)
+        bc_detected = 0
+        bc_missing = sorted(SUPPORTED_CBC_MARKERS)
+        bc_detected_mk = bc_duplicates = []
         bc_pct = 0.0
 
     return {

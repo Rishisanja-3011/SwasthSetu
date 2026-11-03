@@ -16,13 +16,18 @@ const diagnosticReportSchema = new mongoose.Schema({
     ref: 'DiagnosticOrder',
     default: null,
   },
+  request_source: {
+    type: String,
+    enum: ['DOCTOR_ORDER', 'PATIENT_INITIATED'],
+    default: null,
+  },
   test_type: {
     type: String,
     default: 'CBC',
   },
   status: {
     type: String,
-    enum: ['UPLOADED', 'PROCESSING', 'NEEDS_REVIEW', 'PUBLISHED'],
+    enum: ['UPLOADED', 'PROCESSING', 'NEEDS_REVIEW', 'PUBLISHED', 'CANCELLED'],
     default: 'PROCESSING',
     index: true,
   },
@@ -84,6 +89,19 @@ const diagnosticReportSchema = new mongoose.Schema({
   },
   published_at: {
     type: Date,
+    default: null,
+  },
+  cancellation_reason: {
+    type: String,
+    default: null,
+    trim: true,
+  },
+  cancelled_at: {
+    type: Date,
+    default: null,
+  },
+  cancelled_by: {
+    type: String,
     default: null,
   },
   lab_access_grant_id: {

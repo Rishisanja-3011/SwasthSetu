@@ -203,6 +203,8 @@ def validate_tests(tests: list) -> dict:
         if result["valid"]:
             validated = test.copy()
             validated["reference_parsed"] = result["reference"]
+            validated["validation_issues"] = []
+            validated["unit_valid"] = True
             valid_tests.append(validated)
         else:
             issues.append({
@@ -210,6 +212,19 @@ def validate_tests(tests: list) -> dict:
                 "raw_name": test.get("raw_name"),
                 "issues":   result["issues"],
             })
+            # Preserve a named candidate even when some fields are missing or
+            # malformed. The downstream pipeline marks it NEEDS_REVIEW so a
+            # laboratory can correct it instead of losing the observation.
+            if test.get("canonical_name"):
+                validated = test.copy()
+                validated["reference_parsed"] = result["reference"]
+                validated["validation_issues"] = [
+                    {"field": issue} for issue in result["issues"]
+                ]
+                validated["unit_valid"] = validate_unit(
+                    test.get("canonical_name"), test.get("unit")
+                ) if test.get("unit") else False
+                valid_tests.append(validated)
 
     if len(valid_tests) == 0:
         status = "UNSAFE_TO_ANALYZE"
@@ -319,7 +334,10 @@ def validate_report(patient: dict, tests: list) -> dict:
         can_analyze = False
     elif not patient_result["valid"]:
         status      = "NEEDS_USER_INPUT"
-        can_analyze = False
+        # Keep extractable observations available for laboratory review even
+        # when the report omits age or sex. The missing patient fields remain
+        # explicit validation blockers; they must never be silently filled.
+        can_analyze = bool(test_result["valid_tests"])
     elif test_result["status"] == "PARTIAL":
         status      = "PARTIAL"
         can_analyze = True

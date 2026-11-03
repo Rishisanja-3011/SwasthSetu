@@ -24,6 +24,7 @@ export default function ReportDetailView({
   patient,
   identity,
   order,
+  requestedTestType,
   grantStatus,
   grantKey,
   existingReportId,
@@ -56,6 +57,7 @@ export default function ReportDetailView({
   const [selectedFile, setSelectedFile] = useState(null);
 
   const observationList = Array.isArray(observations) ? observations : [];
+  const reportType = report?.test_type || order?.test_type || requestedTestType || 'Laboratory report';
   const hasObservationReview = observationList.some((o) => (
     o.validation_status !== 'OK' || !Number.isFinite(o.value)
   ));
@@ -428,7 +430,7 @@ export default function ReportDetailView({
             {isPublished ? 'Published Report' : 'Extraction Review'}
           </h2>
           <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-            Complete Blood Count (CBC) · Patient: {patient?.name || 'Identity unavailable'}
+             {reportType} · Patient: {patient?.name || 'Identity unavailable'}
           </p>
         </div>
 
@@ -574,7 +576,7 @@ export default function ReportDetailView({
           <div className="card-title-group">
             <FileText size={18} color="var(--teal-700)" />
             <h3 className="card-title">
-              {isPublished ? 'Published CBC Observations' : 'Extracted CBC Observations'}
+               {isPublished ? `Published ${reportType} Observations` : `Extracted ${reportType} Observations`}
             </h3>
             <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
               ({observations?.length || 0} parameters)

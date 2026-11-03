@@ -39,6 +39,25 @@ from typing import List, Optional
 
 from extraction.swasthsetu_pipeline.test_registry import get_canonical_name
 
+# Compatibility map used by the legacy vision layout adapter. The canonical
+# parser itself resolves the complete registry through get_canonical_name().
+TEST_ALIASES = {
+    "Hemoglobin": "hemoglobin",
+    "Total RBC Count": "rbc",
+    "P.C.V": "hematocrit",
+    "M.C.V.": "mcv",
+    "M.C.H.": "mch",
+    "M.C.H.C.": "mchc",
+    "R.D.W.": "rdw",
+    "Total WBC Count": "wbc",
+    "Neutrophils": "neutrophils",
+    "Lymphocytes": "lymphocytes",
+    "Eosinophils": "eosinophils",
+    "Monocytes": "monocytes",
+    "Basophils": "basophils",
+    "Platelet Count": "platelets",
+}
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -57,6 +76,18 @@ _REF_RE = re.compile(
 # Starts with a letter, %, µ, or / (for /cmm, /ul, /mm3 etc.)
 _UNIT_RE = re.compile(
     r"^[a-zA-Zµμ%/][a-zA-Z0-9µμ%/\.\^\-]*$"
+)
+
+# Generic row parsing keeps unfamiliar analyser labels as reviewable
+# observations instead of silently dropping them when they are absent from
+# the alias registry.
+_GENERIC_NUMBER_RE = re.compile(r"(?<![A-Za-z])[-+]?\d+(?:,\d{3})*(?:\.\d+)?")
+_GENERIC_METADATA_RE = re.compile(
+    r"^(?:patient|name|age|gender|sex|dob|date|time|sample|accession|barcode|"
+    r"identifier|report|laboratory|lab|doctor|physician|consultant|result|"
+    r"value|unit|reference|range|method|instrument|page|comment|"
+    r"interpretation|remarks?)\b",
+    re.IGNORECASE,
 )
 
 # Lines that are clearly noise / headers / footers.
@@ -131,6 +162,122 @@ def _parse_value(token: str) -> Optional[float]:
         return float(token.strip())
     except (ValueError, TypeError):
         return None
+
+
+def _number_from_match(match: re.Match) -> Optional[float]:
+    try:
+        return float(match.group(0).replace(',', ''))
+    except (TypeError, ValueError):
+        return None
+
+
+def _is_reference_match(line: str, match: re.Match) -> bool:
+    """Return True when a numeric token belongs to a min/max range."""
+    start, end = match.span()
+    before = line[:start].rstrip()
+    after = line[end:].lstrip()
+    return bool(
+        before.endswith(('-', '–', '—'))
+        or after.startswith(('-', '–', '—'))
+        or re.match(r"^(?:to)\b", after, re.IGNORECASE)
+    )
+
+
+def _generic_name(raw_name: str) -> Optional[str]:
+    cleaned = re.sub(r"\s+", " ", raw_name).strip(" :|\t-")
+    if len(cleaned) < 2 or not re.search(r"[A-Za-z]", cleaned):
+        return None
+    if _GENERIC_METADATA_RE.match(cleaned):
+        return None
+    if len(cleaned) > 80 or _LONG_PROSE_RE.match(cleaned):
+        return None
+    return get_canonical_name(cleaned) or cleaned
+
+
+def _generic_row(line: str) -> Optional[dict]:
+    """Extract a best-effort result row from an unfamiliar report layout."""
+    matches = list(_GENERIC_NUMBER_RE.finditer(line))
+    if not matches:
+        return None
+    value_match = next((m for m in matches if not _is_reference_match(line, m)), None)
+    if value_match is None:
+        return None
+
+    raw_name = line[:value_match.start()]
+    canonical = _generic_name(raw_name)
+    if not canonical:
+        return None
+
+    value = _number_from_match(value_match)
+    remainder = line[value_match.end():]
+    reference_raw = _extract_reference(remainder)
+    if reference_raw:
+        reference_start = remainder.find(reference_raw)
+        unit_text = remainder[:reference_start]
+    else:
+        unit_text = remainder
+    unit_text = re.sub(
+        r"(?<![/A-Za-z])(?:H|HH|L|LL|A)(?![A-Za-z/])",
+        "",
+        unit_text,
+        flags=re.IGNORECASE,
+    )
+    unit = unit_text.strip(" \t:|,;[]()") or None
+
+    return {
+        "raw_name": re.sub(r"\s+", " ", raw_name).strip(" :|\t-"),
+        "canonical_name": canonical,
+        "value": value,
+        "unit": unit,
+        "reference_raw": reference_raw,
+    }
+
+
+def _pass4_generic(lines: List[str]) -> List[dict]:
+    results = []
+    for index, line in enumerate(lines):
+        if _is_noise(line):
+            continue
+        row = _generic_row(line)
+        if row:
+            results.append(row)
+            continue
+
+        # Some PDFs put an unfamiliar analyte label on one line and its
+        # result, unit, and reference range on the following lines.
+        raw_name = line.strip().rstrip(":")
+        if (
+            _is_number(raw_name.replace(',', ''))
+            or _is_unit(raw_name.replace(' ', ''))
+            or _extract_reference(raw_name)
+        ):
+            continue
+        canonical = _generic_name(raw_name)
+        if not canonical:
+            continue
+        value = unit = reference_raw = None
+        for candidate in lines[index + 1:index + 6]:
+            candidate = candidate.strip()
+            if not candidate or _is_noise(candidate):
+                continue
+            candidate_reference = _extract_reference(candidate)
+            if reference_raw is None and candidate_reference:
+                reference_raw = candidate_reference
+                continue
+            if value is None and _is_number(candidate.replace(',', '')):
+                value = _parse_value(candidate.replace(',', ''))
+                continue
+            if unit is None and len(candidate) <= 24 and _is_unit(candidate.replace(' ', '')):
+                unit = candidate.replace(' ', '')
+        if value is not None or reference_raw is not None:
+            results.append({
+                "raw_name": raw_name,
+                "canonical_name": canonical,
+                "value": value,
+                "unit": unit,
+                "reference_raw": reference_raw,
+            })
+    return results
 
 
 def _completeness(rec: dict) -> int:
@@ -381,20 +528,22 @@ def parse_cbc(cleaned_text: str) -> List[dict]:
     p1 = _pass1_inline(lines)
     p2 = _pass2_block(lines)
     p3 = _pass3_colon_value(lines)
+    p4 = _pass4_generic(lines)
 
     # Merge: per canonical name keep the record with highest completeness.
     # Ties: first occurrence wins (p1 inline is most reliable, checked last
     # so it can upgrade p2/p3 results when it has more data).
     merged: dict[str, dict] = {}
 
-    for record in (p2 + p3 + p1):   # p1 last → can only upgrade, not downgrade
+    for record in (p2 + p3 + p4 + p1):   # p1 last → can only upgrade, not downgrade
         canon = record["canonical_name"]
+        merge_key = get_canonical_name(canon) or re.sub(r"\s+", " ", canon).strip().casefold()
         score = _completeness(record)
-        if canon not in merged:
-            merged[canon] = record
+        if merge_key not in merged:
+            merged[merge_key] = record
         else:
-            if score > _completeness(merged[canon]):
-                merged[canon] = record
+            if score > _completeness(merged[merge_key]):
+                merged[merge_key] = record
             # Equal score: keep existing (first/earlier hit is more reliable)
 
     return list(merged.values())

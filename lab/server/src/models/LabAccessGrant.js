@@ -16,9 +16,20 @@ const labAccessGrantSchema = new mongoose.Schema({
     ref: 'DiagnosticOrder',
     default: null,
   },
+  request_source: {
+    type: String,
+    enum: ['DOCTOR_ORDER', 'PATIENT_INITIATED'],
+    default: null,
+  },
+  requested_test_type: {
+    type: String,
+    default: null,
+    trim: true,
+    uppercase: true,
+  },
   status: {
     type: String,
-    enum: ['ACTIVE', 'EXPIRED'],
+    enum: ['ACTIVE', 'EXPIRED', 'CANCELLED'],
     default: 'ACTIVE',
     index: true,
   },
@@ -40,6 +51,19 @@ const labAccessGrantSchema = new mongoose.Schema({
   report_id: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'DiagnosticReport',
+    default: null,
+  },
+  cancellation_reason: {
+    type: String,
+    default: null,
+    trim: true,
+  },
+  cancelled_at: {
+    type: Date,
+    default: null,
+  },
+  cancelled_by: {
+    type: String,
     default: null,
   },
   granted_at: {

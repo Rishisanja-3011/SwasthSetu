@@ -16,7 +16,7 @@ legacy reference and is not modified by this project.
 | `symptomintakes` | Patient-confirmed transcript and structured intake |
 | `consultationnotes` | Doctor notes scoped to one doctor-patient encounter |
 | `diagnosticorders` | Tests ordered from a doctor encounter |
-| `labaccessgrants` | Four-field laboratory permission, expired on publication |
+| `labaccessgrants` | Four-field laboratory permission, request source/test type, and active/expired/cancelled lifecycle |
 | `diagnosticreports` | Report extraction, review, and publication state |
 | `reportfiles` | Immutable original PDF metadata and storage reference |
 | `reportrevisions` | Archived unpublished report/PDF/observation snapshots for replacement and removal |
@@ -25,12 +25,16 @@ legacy reference and is not modified by this project.
 | `auditevents` | Authentication, access, workflow, and denial traceability |
 | `authchallenges` | Hashed, short-lived patient OTP challenges |
 | `pendingprovidervisits` | Short-lived QR destination during OTP login |
-| `notifications` | Patient diagnostic-order and published-report notifications |
+| `notifications` | Patient diagnostic-order, cancellation, and published-report notifications |
 
 ## Important access invariants represented by the schema
 
 - Laboratory grants contain no time-based expiry field. Their status changes
-  from `ACTIVE` to `EXPIRED` when the associated report is published.
+  from `ACTIVE` to `EXPIRED` when the associated report is published, or to
+  `CANCELLED` when the laboratory rejects the request with a required reason.
+- A grant with `request_source: PATIENT_INITIATED` has no diagnostic order and
+  stores the patient's selected `requested_test_type`. Doctor-ordered grants
+  retain the linked `diagnostic_order_id` and ordering doctor.
 - OTP codes are never stored in plain text. Their challenge collection has a
   MongoDB TTL index on `expires_at`.
 - Pending QR destinations are single-use and have their own TTL index.

@@ -37,6 +37,7 @@ const {
 } = require('../services/clinicalIntakeService');
 
 const router = express.Router();
+const PATIENT_INITIATED_REPORT_TYPES = new Set(['CBC', 'HEMOGLOBIN', 'PLATELET_COUNT']);
 const audioUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_AUDIO_BYTES, files: 1, fields: 5, fieldSize: 32 * 1024, parts: 6 },
@@ -283,7 +284,8 @@ async function toReportResponse(report) {
     laboratory_code: report.laboratory_id?.qr_code_id,
     ordering_doctor: order?.doctor_id?.name
       ? `${order.doctor_id.name} (${order.doctor_id.qr_code_id})`
-      : 'Registered Doctor',
+      : report.request_source === 'PATIENT_INITIATED' ? 'Patient-initiated request' : 'Ordering doctor unavailable',
+    request_source: report.request_source || (order ? 'DOCTOR_ORDER' : 'PATIENT_INITIATED'),
     test_type: report.test_type,
     status: report.status,
     created_at: report.created_at,
@@ -395,6 +397,7 @@ router.get('/lab-grants', async (req, res) => {
 
     const grants = await LabAccessGrant.find({ patient_id: patient._id })
       .populate('laboratory_id')
+      .populate('diagnostic_order_id', 'test_type')
       .sort({ _id: -1 });
 
     return res.json({
@@ -408,11 +411,50 @@ router.get('/lab-grants', async (req, res) => {
         shared_fields: grant.shared_fields,
         status: grant.status,
         diagnostic_order_id: grant.diagnostic_order_id,
+        request_source: grant.request_source || (grant.diagnostic_order_id ? 'DOCTOR_ORDER' : 'PATIENT_INITIATED'),
+        requested_test_type: grant.requested_test_type || grant.diagnostic_order_id?.test_type || null,
         published_report_id: grant.published_report_id,
+        cancellation_reason: grant.cancellation_reason || null,
+        cancelled_at: grant.cancelled_at || null,
       })),
     });
   } catch (error) {
     return res.status(500).json({ success: false, error: 'PATIENT_GRANTS_FAILED' });
+  }
+});
+
+router.get('/lab-grants/options', async (req, res) => {
+  try {
+    const patient = await getAuthenticatedPatient(req);
+    const provider = await resolveProvider(req.query.laboratory_code);
+    if (!patient) return res.status(404).json({ success: false, error: 'PATIENT_PROFILE_NOT_FOUND' });
+    if (!provider || provider.provider_type !== 'LABORATORY') {
+      return res.status(400).json({ success: false, error: 'LABORATORY_NOT_FOUND_OR_UNAPPROVED' });
+    }
+
+    const order = await DiagnosticOrder.findOne({ patient_id: patient._id, status: 'ORDERED' })
+      .populate('doctor_id', 'name qr_code_id specialty clinic_name')
+      .sort({ created_at: -1 });
+
+    return res.json({
+      success: true,
+      laboratory: { id: provider.provider_id, name: provider.provider.name, code: provider.provider_code },
+      request_source: order ? 'DOCTOR_ORDER' : 'PATIENT_INITIATED',
+      doctor_order: order ? {
+        id: order._id,
+        test_type: order.test_type,
+        clinical_notes: order.clinical_notes,
+        ordering_doctor: order.doctor_id?.name || '',
+      } : null,
+      report_options: order ? [] : [
+        { value: 'CBC', label: 'CBC (Complete Blood Count)' },
+        { value: 'HEMOGLOBIN', label: 'Hemoglobin' },
+        { value: 'PLATELET_COUNT', label: 'Platelet Count' },
+      ],
+    });
+  } catch (error) {
+    console.error('Patient lab grant options error:', error);
+    return res.status(500).json({ success: false, error: 'LAB_GRANT_OPTIONS_FAILED' });
   }
 });
 
@@ -425,24 +467,28 @@ router.post('/lab-grants', async (req, res) => {
       return res.status(400).json({ success: false, error: 'LABORATORY_NOT_FOUND_OR_UNAPPROVED' });
     }
 
-    let orderId = req.body.diagnostic_order_id || null;
-    if (orderId && (!isValidObjectId(orderId) || !await DiagnosticOrder.exists({
-      _id: orderId, patient_id: patient._id, status: 'ORDERED',
-    }))) {
-      return res.status(400).json({ success: false, error: 'INVALID_DIAGNOSTIC_ORDER' });
-    }
-    if (!orderId) {
-      const latestOrder = await DiagnosticOrder.findOne({ patient_id: patient._id, status: 'ORDERED' })
-        .sort({ created_at: -1 })
-        .select('_id');
-      orderId = latestOrder?._id || null;
+    // Resolve the order server-side. Never trust a browser-supplied order id
+    // or silently turn a patient-only request into a CBC doctor order.
+    const latestOrder = await DiagnosticOrder.findOne({ patient_id: patient._id, status: 'ORDERED' })
+      .sort({ created_at: -1 });
+    const orderId = latestOrder?._id || null;
+    const requestSource = latestOrder ? 'DOCTOR_ORDER' : 'PATIENT_INITIATED';
+    const requestedTestType = latestOrder
+      ? latestOrder.test_type
+      : String(req.body.test_type || '').trim().toUpperCase();
+
+    if (!latestOrder && !PATIENT_INITIATED_REPORT_TYPES.has(requestedTestType)) {
+      return res.status(400).json({ success: false, error: 'REPORT_TYPE_REQUIRED' });
     }
 
     const existing = await LabAccessGrant.findOne({
       patient_id: patient._id,
       laboratory_id: provider.provider_id,
       status: 'ACTIVE',
-      ...(orderId ? { diagnostic_order_id: orderId } : {}),
+      request_source: requestSource,
+      ...(orderId
+        ? { diagnostic_order_id: orderId }
+        : { diagnostic_order_id: null, requested_test_type: requestedTestType }),
     });
     if (existing) {
       return res.json({ success: true, grant: existing, already_active: true });
@@ -452,6 +498,8 @@ router.post('/lab-grants', async (req, res) => {
       patient_id: patient._id,
       laboratory_id: provider.provider_id,
       diagnostic_order_id: orderId,
+      request_source: requestSource,
+      requested_test_type: requestedTestType,
       shared_fields: ['name', 'date_of_birth', 'gender', 'phone'],
       status: 'ACTIVE',
     });
@@ -478,7 +526,9 @@ router.post('/lab-grants', async (req, res) => {
          shared_fields: grant.shared_fields,
          status: grant.status,
          diagnostic_order_id: grant.diagnostic_order_id,
-       },
+         request_source: grant.request_source,
+         requested_test_type: grant.requested_test_type,
+        },
     });
   } catch (error) {
     console.error('Patient lab grant error:', error);

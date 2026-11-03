@@ -8,11 +8,16 @@ export default function LabDashboardView({
   reports,
   onOpenPatientVisit,
   onOpenReport,
+  onCancelGrant,
   onRefresh,
   isRefreshing,
   section = 'dashboard',
 }) {
   const [selectedMetric, setSelectedMetric] = useState(section === 'needs_review' ? 'review' : section === 'reports' ? 'reports' : null);
+  const [cancelGrant, setCancelGrant] = useState(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelError, setCancelError] = useState('');
+  const [cancelSubmitting, setCancelSubmitting] = useState(false);
   const reportList = reports || [];
   const pendingVisits = (worklist || []).filter((grant) => grant.grant_status === 'ACTIVE' && !grant.report_id);
   const metricRows = (() => {
@@ -30,6 +35,24 @@ export default function LabDashboardView({
       <div className={`metric-icon-box ${className || 'teal'}`}>{icon}</div>
     </button>
   );
+
+  const submitCancellation = async () => {
+    const reason = cancelReason.trim();
+    if (!reason) {
+      setCancelError('Enter a cancellation reason before continuing.');
+      return;
+    }
+    setCancelSubmitting(true);
+    setCancelError('');
+    const result = await onCancelGrant?.(cancelGrant, reason);
+    setCancelSubmitting(false);
+    if (result?.success === false) {
+      setCancelError(result.error || 'The request could not be cancelled.');
+      return;
+    }
+    setCancelGrant(null);
+    setCancelReason('');
+  };
 
   return (
     <div>
@@ -147,11 +170,11 @@ export default function LabDashboardView({
                       </td>
                       <td>
                         <span className="badge-pill low">
-                          {item.diagnostic_order?.test_type || 'CBC'}
+                             {item.diagnostic_order?.test_type || item.test_type || 'Report'}
                         </span>
                       </td>
                       <td style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                        {item.diagnostic_order?.ordering_doctor || 'Registered Doctor'}
+                         {item.diagnostic_order?.ordering_doctor || (item.request_source === 'PATIENT_INITIATED' ? 'Patient initiated' : 'Registered Doctor')}
                       </td>
                       <td>
                         {isActive ? (
@@ -162,14 +185,23 @@ export default function LabDashboardView({
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         {isActive ? (
-                          <button
-                            className="btn-clinical primary"
-                            style={{ padding: '0.35rem 0.85rem', fontSize: '0.78rem' }}
-                            onClick={() => onOpenPatientVisit(item)}
-                          >
-                            <span>Open Visit</span>
-                            <ArrowRight size={13} />
-                          </button>
+                          <div style={{ display: 'inline-flex', gap: 7, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                            <button
+                              className="btn-clinical primary"
+                              style={{ padding: '0.35rem 0.85rem', fontSize: '0.78rem' }}
+                              onClick={() => onOpenPatientVisit(item)}
+                            >
+                              <span>Open Visit</span>
+                              <ArrowRight size={13} />
+                            </button>
+                            <button
+                              className="btn-clinical outline"
+                              style={{ padding: '0.35rem 0.7rem', fontSize: '0.78rem', color: '#b91c1c', borderColor: '#fecaca' }}
+                              onClick={() => { setCancelGrant(item); setCancelReason(''); setCancelError(''); }}
+                            >
+                              Cancel Request
+                            </button>
+                          </div>
                         ) : (
                           <button
                             className="btn-clinical outline"
@@ -188,6 +220,35 @@ export default function LabDashboardView({
           </div>
         )}
       </div>}
+      {cancelGrant && (
+        <div className="modal-backdrop" role="presentation">
+          <div className="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="cancel-request-title">
+            <h3 id="cancel-request-title" style={{ marginTop: 0 }}>Cancel report request</h3>
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+              The patient will be notified and will be able to see this reason in their records.
+            </p>
+            <label htmlFor="cancel-request-reason" style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: 6 }}>
+              Cancellation reason <span style={{ color: '#b91c1c' }}>*</span>
+            </label>
+            <textarea
+              id="cancel-request-reason"
+              value={cancelReason}
+              onChange={(event) => setCancelReason(event.target.value)}
+              rows={4}
+              maxLength={1000}
+              placeholder="Explain why the laboratory cannot complete this request."
+              style={{ width: '100%', padding: 10, resize: 'vertical' }}
+            />
+            {cancelError && <div role="alert" style={{ color: '#b91c1c', fontSize: '0.8rem', marginTop: 7 }}>{cancelError}</div>}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+              <button type="button" className="btn-clinical outline" onClick={() => setCancelGrant(null)} disabled={cancelSubmitting}>Keep Request</button>
+              <button type="button" className="btn-clinical primary" onClick={submitCancellation} disabled={cancelSubmitting} style={{ background: '#b91c1c' }}>
+                {cancelSubmitting ? 'Cancelling…' : 'Cancel Request'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

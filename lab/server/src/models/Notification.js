@@ -18,7 +18,7 @@ const notificationSchema = new mongoose.Schema({
   },
   type: {
     type: String,
-    enum: ['REVISITING_PATIENT_JOINED', 'NEW_PATIENT_JOINED', 'DIAGNOSTIC_ORDER_CREATED', 'REPORT_PUBLISHED'],
+    enum: ['REVISITING_PATIENT_JOINED', 'NEW_PATIENT_JOINED', 'DIAGNOSTIC_ORDER_CREATED', 'REPORT_PUBLISHED', 'REPORT_REQUEST_CANCELLED'],
     required: true,
   },
   title: {
@@ -51,6 +51,10 @@ const notificationSchema = new mongoose.Schema({
   lab_access_grant_id: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'LabAccessGrant',
+    default: null,
+  },
+  cancellation_reason: {
+    type: String,
     default: null,
   },
   read: {

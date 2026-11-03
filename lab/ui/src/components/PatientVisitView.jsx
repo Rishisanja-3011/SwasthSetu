@@ -59,7 +59,8 @@ export default function PatientVisitView({
     );
   }
 
-  const { identity, order } = identityData;
+  const { identity, order, test_type: requestedTestType, request_source: requestSource } = identityData;
+  const displayTestType = order?.test_type || requestedTestType || 'Report';
 
   const handleFileChange = (e) => {
     if (e.target.files && e.target.files[0]) {
@@ -125,7 +126,7 @@ export default function PatientVisitView({
             <User size={18} color="var(--teal-700)" />
             <h3 className="card-title">Patient Information</h3>
           </div>
-          <span className="badge-pill low">{order?.test_type || 'CBC'} Test Ordered</span>
+           <span className="badge-pill low">{displayTestType} Requested</span>
         </div>
 
         {/* 4 Identity Fields */}
@@ -157,10 +158,12 @@ export default function PatientVisitView({
             Diagnostic Order
           </div>
           <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)' }}>
-            Complete Blood Count (CBC)
+             {displayTestType}
           </div>
           <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
-             Ordering Physician: {order?.ordering_doctor || 'Registered Doctor'}
+             {requestSource === 'PATIENT_INITIATED'
+               ? 'Patient-initiated request; no ordering doctor'
+               : `Ordering Physician: ${order?.ordering_doctor || 'Registered Doctor'}`}
           </div>
         </div>
       </div>
@@ -170,7 +173,7 @@ export default function PatientVisitView({
         <div className="clinical-card-header">
           <div className="card-title-group">
             <UploadCloud size={18} color="var(--teal-700)" />
-            <h3 className="card-title">Upload CBC Report</h3>
+           <h3 className="card-title">Upload Laboratory Report</h3>
           </div>
           <span className="badge-pill neutral">Lab-Side Operation</span>
         </div>

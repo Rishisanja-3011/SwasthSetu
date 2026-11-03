@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   QrCode,
   ArrowRight,
@@ -24,6 +24,7 @@ import './HomeScreen.css';
 
 export function HomeScreen() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { patient, activeEncounter } = usePatient();
 
   const [isScannerOpen, setIsScannerOpen] = useState(false);
@@ -35,6 +36,15 @@ export function HomeScreen() {
   const [manualError, setManualError] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [accessGrantedMessage, setAccessGrantedMessage] = useState('');
+
+  useEffect(() => {
+    if (!location.state?.labAccessGranted) return;
+    setAccessGrantedMessage('Limited laboratory access has been granted. The laboratory can now process only this visit and the selected report request.');
+    navigate(location.pathname, { replace: true, state: null });
+    const timer = window.setTimeout(() => setAccessGrantedMessage(''), 7000);
+    return () => window.clearTimeout(timer);
+  }, [location.pathname, location.state, navigate]);
 
   useEffect(() => {
     loadHomeData();
@@ -88,13 +98,19 @@ export function HomeScreen() {
       ));
       return grant ? [grant, ...withoutDuplicate] : currentGrants;
     });
-    navigate('/reports');
+    navigate('/', { replace: true, state: { labAccessGranted: true } });
   };
 
   const activeGrant = labGrants.find((g) => g.status === 'ACTIVE');
 
   return (
     <div className="fade-in">
+      {accessGrantedMessage && (
+        <div role="status" className="info-banner success" style={{ marginBottom: 18, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <ShieldCheck size={18} />
+          <span>{accessGrantedMessage}</span>
+        </div>
+      )}
       {/* Patient Welcome Card */}
       <div className="home-welcome page-heading">
         <div className="home-welcome-meta">

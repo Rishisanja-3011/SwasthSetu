@@ -316,7 +316,12 @@ export const ClinicalCockpitScreen = () => {
   const publishedReports = cockpitData?.published_reports || [];
   const currentOrders = cockpitData?.current_orders || [];
 
-  const isConsultationActive = encounter?.queue_status === 'CALLED' || encounter?.queue_status === 'IN_CONSULTATION' || encounter?.lifecycle_state === 'PLEASE_COME_IN';
+  const isConsultationActive = Boolean(
+    encounter?.started_at
+      && (encounter.queue_status === 'CALLED'
+        || encounter.queue_status === 'IN_CONSULTATION'
+        || encounter.lifecycle_state === 'PLEASE_COME_IN'),
+  );
   const isNewVisit = encounter?.visit_type === 'NEW';
   const isRevisiting = encounter?.visit_type === 'REVISITING';
 
@@ -544,6 +549,26 @@ export const ClinicalCockpitScreen = () => {
           </span>
         </div>
 
+        {!isConsultationActive && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 12px',
+              marginBottom: 16,
+              borderRadius: 'var(--radius-md)',
+              backgroundColor: 'var(--surface-inset)',
+              border: '1px solid var(--border-inset)',
+              color: 'var(--muted-text)',
+              fontSize: '0.82rem',
+            }}
+          >
+            <Lock size={15} />
+            <span>Start the consultation before entering notes or creating a diagnostic order.</span>
+          </div>
+        )}
+
         <div style={{ marginBottom: 18 }}>
           <label
             style={{
@@ -559,6 +584,7 @@ export const ClinicalCockpitScreen = () => {
           <textarea
             value={notesText}
             onChange={(e) => setNotesText(e.target.value)}
+            disabled={!isConsultationActive}
             rows={5}
             placeholder="Record clinical impressions, observations, advice, prescriptions, or follow-up plans here..."
             style={{
@@ -585,7 +611,8 @@ export const ClinicalCockpitScreen = () => {
               onClick={handleSaveNotes}
               className="btn-secondary"
               style={{ fontSize: '0.86rem' }}
-              disabled={savingNotes}
+              disabled={!isConsultationActive || savingNotes}
+              title={!isConsultationActive ? 'Start the consultation first' : 'Save consultation notes'}
             >
               <Save size={15} />
               <span>{savingNotes ? 'Saving...' : 'Save Notes'}</span>
@@ -602,6 +629,8 @@ export const ClinicalCockpitScreen = () => {
             onClick={() => setIsOrderModalOpen(true)}
             className="btn-primary"
             style={{ fontSize: '0.86rem' }}
+            disabled={!isConsultationActive}
+            title={!isConsultationActive ? 'Start the consultation first' : 'Create a diagnostic order'}
           >
             <FlaskConical size={15} />
             <span>+ Order CBC Diagnostic Test</span>

@@ -21,6 +21,7 @@ export function ReportsScreen() {
   const { patient } = usePatient();
 
   const [reports, setReports] = useState([]);
+  const [labGrants, setLabGrants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [error, setError] = useState('');
@@ -33,8 +34,12 @@ export function ReportsScreen() {
     setLoading(true);
     setError('');
     try {
-      const data = await patientApi.getPublishedReports();
+      const [data, grants] = await Promise.all([
+        patientApi.getPublishedReports(),
+        patientApi.getLabGrants(),
+      ]);
       setReports(data);
+      setLabGrants(grants);
     } catch (err) {
       setError(err.message || 'Your published reports could not be loaded.');
     } finally {
@@ -47,6 +52,12 @@ export function ReportsScreen() {
       (r.test_type || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (r.laboratory_name || '').toLowerCase().includes(searchTerm.toLowerCase())
   );
+  const cancelledRequests = labGrants.filter((grant) => grant.status === 'CANCELLED');
+  const reportLabel = (grant) => ({
+    CBC: 'CBC (Complete Blood Count)',
+    HEMOGLOBIN: 'Hemoglobin',
+    PLATELET_COUNT: 'Platelet Count',
+  }[grant.requested_test_type] || grant.requested_test_type || 'Laboratory report');
 
   return (
     <div className="fade-in" style={{ padding: '8px 0' }}>
@@ -83,6 +94,28 @@ export function ReportsScreen() {
           }}
         />
       </div>
+
+      {cancelledRequests.length > 0 && (
+        <section aria-label="Cancelled laboratory requests" style={{ marginBottom: 22 }}>
+          <h2 style={{ fontSize: '1.02rem', color: 'var(--navy-900)', marginBottom: 10 }}>Cancelled Requests</h2>
+          <div style={{ display: 'grid', gap: 10 }}>
+            {cancelledRequests.map((grant) => (
+              <div key={grant.id || grant._id} className="v-card" style={{ padding: '14px 16px', borderLeft: '4px solid #dc2626' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                  <div>
+                    <strong style={{ color: 'var(--navy-900)' }}>{reportLabel(grant)}</strong>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--slate-500)', marginTop: 3 }}>{grant.laboratory_name}</div>
+                  </div>
+                  <span className="status-pill" style={{ color: '#b91c1c', backgroundColor: '#fee2e2' }}>CANCELLED</span>
+                </div>
+                <p style={{ margin: '9px 0 0', fontSize: '0.82rem', color: 'var(--slate-700)' }}>
+                  <strong>Reason:</strong> {grant.cancellation_reason || 'The laboratory did not provide a reason.'}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Reports Feed */}
       {loading ? (

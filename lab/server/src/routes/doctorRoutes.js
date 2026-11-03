@@ -175,6 +175,13 @@ async function audit(req, encounter, action, outcome = 'SUCCESS', details = {}) 
   });
 }
 
+function consultationStarted(encounter) {
+  return Boolean(
+    encounter.started_at
+      && ['CALLED', 'IN_CONSULTATION'].includes(encounter.queue_status),
+  );
+}
+
 router.get('/list', async (req, res) => {
   return res.json({ success: true, doctors: [publicDoctor(req.doctor)] });
 });
@@ -487,6 +494,9 @@ router.post('/encounter/:encounterId/notes', async (req, res) => {
     if (encounter.status === 'CLOSED') {
       return res.status(403).json({ success: false, error: 'BOUNDED_ACCESS_EXPIRED' });
     }
+    if (!consultationStarted(encounter)) {
+      return res.status(403).json({ success: false, error: 'CONSULTATION_NOT_STARTED' });
+    }
     const notesText = typeof req.body.notes_text === 'string' ? req.body.notes_text.trim() : '';
     if (!notesText) return res.status(400).json({ success: false, error: 'NOTES_TEXT_REQUIRED' });
 
@@ -528,6 +538,9 @@ router.post('/encounter/:encounterId/order-diagnostic', async (req, res) => {
     if (!encounter) return undefined;
     if (encounter.status === 'CLOSED') {
       return res.status(403).json({ success: false, error: 'BOUNDED_ACCESS_EXPIRED' });
+    }
+    if (!consultationStarted(encounter)) {
+      return res.status(403).json({ success: false, error: 'CONSULTATION_NOT_STARTED' });
     }
 
     const testType = typeof req.body.test_type === 'string' && req.body.test_type.trim()

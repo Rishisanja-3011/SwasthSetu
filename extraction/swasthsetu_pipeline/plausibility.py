@@ -22,7 +22,10 @@ It does NOT mean the value is clinically impossible.
 
 from __future__ import annotations
 
-from extraction.swasthsetu_pipeline.test_registry import get_plausibility_bounds
+from extraction.swasthsetu_pipeline.test_registry import (
+    PLAUSIBILITY_BOUNDS,
+    get_plausibility_bounds,
+)
 
 
 # =========================================================

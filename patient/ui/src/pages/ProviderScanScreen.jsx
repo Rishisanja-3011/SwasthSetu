@@ -68,7 +68,7 @@ export function ProviderScanScreen() {
       isOpen
       labEntity={provider.entity}
       onClose={() => navigate('/')}
-      onSuccess={() => navigate('/reports', { replace: true })}
+      onSuccess={() => navigate('/', { replace: true, state: { labAccessGranted: true } })}
     />
   );
 }

@@ -471,7 +471,10 @@ _, patient11, _, _, validation11, _ = _run_extraction(NO_PATIENT_TEXT)
 assert patient11["age"] is None
 assert patient11["sex"] is None
 assert validation11["status"] == "NEEDS_USER_INPUT"
-assert validation11["can_analyze"] is False
+assert validation11["can_analyze"] is True, (
+    "Extractable observations remain available for laboratory review even "
+    "when patient age/sex are missing."
+)
 assert len(validation11["user_questions"]) > 0
 
 print(f"status={validation11['status']}")

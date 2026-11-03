@@ -97,6 +97,8 @@ export default function App() {
       PATIENT_IDENTITY_MISMATCH: 'Patient identity mismatch detected. Publication is blocked until the correct report is uploaded.',
       EXTRACTION_REVIEW_REQUIRED: 'Publication remains disabled until the extraction review blockers are resolved.',
       PUBLICATION_BLOCKED: 'Publication remains disabled until all observations are validated.',
+      CANCELLATION_REASON_REQUIRED: 'Enter a cancellation reason before cancelling the request.',
+      ACTIVE_GRANT_NOT_FOUND: 'This laboratory request is no longer active. Refresh the worklist and try again.',
       LAB_WORKFLOW_FAILED: fallback,
     }[code];
 
@@ -455,6 +457,33 @@ export default function App() {
     }
   };
 
+  const handleCancelGrant = async (grant, reason) => {
+    const grantId = valueId(grant?.grant_id || grant?._id);
+    if (!grantId) return { success: false, error: 'The laboratory request could not be identified.' };
+    try {
+      const res = await apiFetch(`/api/lab/grant/${grantId}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        const error = labWorkflowMessage(data.error, 'The laboratory request could not be cancelled.');
+        showNotification(error, 'warning');
+        return { success: false, error };
+      }
+      if (String(valueId(selectedGrant?.grant_id || selectedGrant?._id)) === String(grantId)) {
+        handleNavigate('visits');
+      }
+      showNotification('Request cancelled. The patient has been notified.', 'teal');
+      await loadDashboard({ syncSelection: false });
+      return { success: true };
+    } catch (error) {
+      const message = labWorkflowMessage(error.message, 'The laboratory request could not be cancelled.');
+      showNotification(message, 'warning');
+      return { success: false, error: message };
+    }
+  };
+
   // Action: Publish CBC Report to SwasthSetu (Screen #6 -> Screen #7)
   const handlePublishReport = async (signOffNotes) => {
     if (!currentReport || !selectedGrant || selectedGrant.grant_status !== 'ACTIVE') {
@@ -596,8 +625,9 @@ export default function App() {
               metrics={metrics}
               worklist={worklist}
               reports={allReportsList}
-              onOpenPatientVisit={handleOpenPatientVisit}
-              onOpenReport={handleOpenReport}
+               onOpenPatientVisit={handleOpenPatientVisit}
+               onOpenReport={handleOpenReport}
+               onCancelGrant={handleCancelGrant}
               onRefresh={() => loadDashboard()}
               isRefreshing={isDashboardLoading}
             />
@@ -629,10 +659,11 @@ export default function App() {
               identity={selectedGrant?.grant_status === 'ACTIVE'
                 ? (identityData?.identity || selectedGrant?.patient || null)
                 : null}
-               order={selectedGrant?.grant_status === 'ACTIVE'
-                 ? (selectedGrant?.diagnostic_order || identityData?.order)
-                 : null}
-               grantStatus={accessStatus}
+                order={selectedGrant?.grant_status === 'ACTIVE'
+                  ? (selectedGrant?.diagnostic_order || identityData?.order)
+                  : null}
+                requestedTestType={selectedGrant?.test_type}
+                grantStatus={accessStatus}
                grantKey={selectedGrant?.grant_id || selectedGrant?._id || 'no-grant'}
                existingReportId={existingReportId}
                isProcessing={isProcessing}

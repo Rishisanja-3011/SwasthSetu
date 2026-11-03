@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ShieldCheck, Check, X, AlertTriangle, Building2, User, Phone, Calendar, HeartPulse } from 'lucide-react';
 import { usePatient } from '../context/PatientContext';
 import { patientApi } from '../services/patientApi';
@@ -6,16 +6,43 @@ import { patientApi } from '../services/patientApi';
 export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
   const { patient } = usePatient();
   const [loading, setLoading] = useState(false);
+  const [optionsLoading, setOptionsLoading] = useState(false);
+  const [accessOptions, setAccessOptions] = useState(null);
+  const [selectedTestType, setSelectedTestType] = useState('CBC');
+  const [optionsError, setOptionsError] = useState('');
+
+  useEffect(() => {
+    if (!isOpen || !labEntity?.qr_code_id) return undefined;
+    let cancelled = false;
+    setOptionsLoading(true);
+    setOptionsError('');
+    setAccessOptions(null);
+    setSelectedTestType('CBC');
+    patientApi.getLabGrantOptions(labEntity)
+      .then((options) => {
+        if (cancelled) return;
+        setAccessOptions(options);
+        if (options?.report_options?.[0]?.value) setSelectedTestType(options.report_options[0].value);
+      })
+      .catch((error) => {
+        if (!cancelled) setOptionsError(error.message || 'Report options could not be loaded.');
+      })
+      .finally(() => {
+        if (!cancelled) setOptionsLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [isOpen, labEntity]);
 
   if (!isOpen || !labEntity) return null;
 
   const handleGrant = async () => {
     setLoading(true);
     try {
-      const grant = await patientApi.approveLabGrant({
-        patient,
-        laboratory: labEntity,
-      });
+        const grant = await patientApi.approveLabGrant({
+          patient,
+          laboratory: labEntity,
+          testType: accessOptions?.request_source === 'PATIENT_INITIATED' ? selectedTestType : null,
+        });
       await onSuccess(grant);
     } catch (err) {
       alert('Failed to grant laboratory access: ' + err.message);
@@ -102,6 +129,58 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
           </div>
         </div>
 
+        {optionsLoading && (
+          <div style={{ fontSize: '0.82rem', color: 'var(--slate-500)', marginBottom: 14 }}>
+            Checking for an existing doctor-ordered report…
+          </div>
+        )}
+
+        {!optionsLoading && accessOptions?.request_source === 'DOCTOR_ORDER' && accessOptions.doctor_order && (
+          <div style={{
+            backgroundColor: '#f8fafc',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: 12,
+            padding: 14,
+            marginBottom: 16,
+          }}>
+            <p style={{ fontSize: '0.78rem', color: 'var(--slate-500)', margin: '0 0 4px', textTransform: 'uppercase', fontWeight: 700 }}>
+              Doctor-ordered report
+            </p>
+            <strong style={{ color: 'var(--navy-900)', fontSize: '0.9rem' }}>{accessOptions.doctor_order.test_type}</strong>
+            <div style={{ fontSize: '0.8rem', color: 'var(--slate-600)', marginTop: 3 }}>
+              Ordering doctor: {accessOptions.doctor_order.ordering_doctor || 'Registered doctor'}
+            </div>
+          </div>
+        )}
+
+        {!optionsLoading && accessOptions?.request_source === 'PATIENT_INITIATED' && (
+          <div style={{
+            backgroundColor: '#f8fafc',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: 12,
+            padding: 14,
+            marginBottom: 16,
+          }}>
+            <label htmlFor="patient-lab-report-type" style={{ display: 'block', fontSize: '0.82rem', color: 'var(--navy-900)', fontWeight: 700, marginBottom: 7 }}>
+              Choose the report you want to request
+            </label>
+            <select
+              id="patient-lab-report-type"
+              value={selectedTestType}
+              onChange={(event) => setSelectedTestType(event.target.value)}
+              style={{ width: '100%', padding: '9px 10px', borderRadius: 8, border: '1px solid var(--border-medium)', fontSize: '0.84rem' }}
+            >
+              {(accessOptions.report_options || []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </div>
+        )}
+
+        {optionsError && (
+          <div role="alert" style={{ color: '#b91c1c', fontSize: '0.8rem', marginBottom: 14 }}>
+            {optionsError}
+          </div>
+        )}
+
         {/* Bounded Access Guarantee Notice */}
         <div style={{
           backgroundColor: 'var(--teal-50)',
@@ -125,7 +204,7 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
             type="button"
             className="btn btn-secondary"
             onClick={onClose}
-            disabled={loading}
+            disabled={loading || optionsLoading || Boolean(optionsError) || !accessOptions}
             style={{ flex: 1 }}
           >
             Cancel

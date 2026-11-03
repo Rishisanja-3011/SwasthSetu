@@ -34,7 +34,10 @@ export function PatientNotificationBell() {
     const id = notification._id;
     await patientApi.markNotificationRead(id).catch(() => {});
     setNotifications((items) => items.map((item) => (String(item._id) === String(id) ? { ...item, read: true } : item)));
-    if (notification.encounter_id) {
+    if (notification.type === 'REPORT_REQUEST_CANCELLED') {
+      setOpen(false);
+      navigate('/reports');
+    } else if (notification.encounter_id) {
       setOpen(false);
       navigate(notification.report_id
         ? `/report/${encodeURIComponent(notification.report_id)}`

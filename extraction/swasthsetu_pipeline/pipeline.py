@@ -441,6 +441,10 @@ def _compute_report_review(
         reasons.append(
             f"Report processing blocked: {status}"
         )
+    elif validation.get("status") != "VALID":
+        reasons.append(
+            f"Report validation requires review: {validation.get('status', 'UNKNOWN')}"
+        )
 
     # Observation-level review
     obs_review = any(
@@ -459,7 +463,7 @@ def _compute_report_review(
             f"{', '.join(duplicates)}"
         )
 
-    review_required = obs_review
+    review_required = obs_review or validation.get("status") != "VALID"
     return review_required, reasons
 
 
