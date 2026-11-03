@@ -1,5 +1,6 @@
 const express = require('express');
 const mongoose = require('mongoose');
+const multer = require('multer');
 
 const {
   Doctor,
@@ -13,11 +14,24 @@ const {
   LabObservation,
   AuditEvent,
   Notification,
+  ConsultationTurn,
+  ConsultationSummary,
 } = require('../models');
 const { requireAuth, requireRole } = require('../middleware/requireAuth');
 const { downloadOriginalPdf } = require('../services/reportFiles');
+const {
+  MAX_AUDIO_BYTES,
+  ConsultationTranslationError,
+  normalizeLanguage,
+  translateConsultationAudio,
+} = require('../services/consultationTranslationService');
 
 const router = express.Router();
+
+const consultationAudioUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_AUDIO_BYTES, files: 1, fields: 8, parts: 10 },
+});
 
 router.use(requireAuth, requireRole('DOCTOR'));
 
@@ -182,6 +196,100 @@ function consultationStarted(encounter) {
   );
 }
 
+function publicTurn(turn) {
+  return {
+    id: turn._id,
+    _id: turn._id,
+    encounter_id: turn.encounter_id,
+    turn_number: turn.turn_number,
+    speaker: turn.speaker,
+    source_language: turn.source_language,
+    target_language: turn.target_language,
+    original_text: turn.original_text,
+    translated_text: turn.translated_text,
+    transcription_confidence: turn.transcription_confidence,
+    translation_status: turn.translation_status,
+    audio_deleted: true,
+    created_at: turn.created_at,
+  };
+}
+
+function publicSummary(summary) {
+  if (!summary) return null;
+  return {
+    id: summary._id,
+    _id: summary._id,
+    encounter_id: summary.encounter_id,
+    status: summary.status,
+    summary_text: summary.summary_text,
+    sections: summary.sections || {},
+    version: summary.version,
+    confirmed_at: summary.confirmed_at,
+    created_at: summary.created_at,
+    updated_at: summary.updated_at,
+  };
+}
+
+function listValue(value) {
+  if (Array.isArray(value)) return value.filter(Boolean).map(String);
+  if (value === undefined || value === null || String(value).trim() === '') return [];
+  return [String(value).trim()];
+}
+
+function buildConsultationSummary({ intake, turns, notesText }) {
+  const intakeData = publicIntake(intake) || {};
+  const conversation = turns.map((turn) => ({
+    speaker: turn.speaker,
+    original_text: turn.original_text,
+    translated_text: turn.translated_text,
+    source_language: turn.source_language,
+    target_language: turn.target_language,
+    created_at: turn.created_at,
+  }));
+  const lines = ['UNIFIED CONSULTATION SUMMARY', '', 'Original patient intake:'];
+  const intakeFields = [
+    ['Chief complaint', intakeData.chief_complaint],
+    ['Duration', intakeData.duration],
+    ['Symptoms', listValue(intakeData.symptoms).join(', ')],
+    ['Negative symptoms', listValue(intakeData.negative_symptoms).join(', ')],
+    ['Allergies', listValue(intakeData.allergies).join(', ') || intakeData.allergy_status],
+    ['Relevant history', listValue(intakeData.relevant_history).join(', ')],
+    ['Medications', listValue(intakeData.medications).join(', ')],
+  ];
+  intakeFields.forEach(([label, value]) => {
+    lines.push(`${label}: ${value || 'Not available'}`);
+  });
+
+  lines.push('', 'Verified consultation conversation:');
+  if (conversation.length === 0) {
+    lines.push('No multilingual consultation turns recorded.');
+  } else {
+    conversation.forEach((turn, index) => {
+      lines.push(`${index + 1}. ${turn.speaker}: ${turn.translated_text}`);
+    });
+  }
+  lines.push('', 'Doctor-entered clinical notes:', notesText?.trim() || 'Not provided.');
+
+  return {
+    summary_text: lines.join('\n'),
+    sections: {
+      original_intake: {
+        transcript: intakeData.raw_transcript || intakeData.transcript || '',
+        chief_complaint: intakeData.chief_complaint || '',
+        duration: intakeData.duration || '',
+        symptoms: listValue(intakeData.symptoms),
+        negative_symptoms: listValue(intakeData.negative_symptoms),
+        allergies: listValue(intakeData.allergies),
+        relevant_history: listValue(intakeData.relevant_history),
+        medications: listValue(intakeData.medications),
+      },
+      consultation_turns: conversation,
+      doctor_notes: notesText?.trim() || '',
+      generated_by: 'DETERMINISTIC_CONSULTATION_COMBINER',
+    },
+  };
+}
+
 router.get('/list', async (req, res) => {
   return res.json({ success: true, doctors: [publicDoctor(req.doctor)] });
 });
@@ -302,10 +410,12 @@ router.get('/encounter/:encounterId/cockpit', async (req, res) => {
       });
     }
 
-    const [intake, currentNote, currentOrders, priorNotes, priorEncounters, reports] = await Promise.all([
+    const [intake, currentNote, currentOrders, currentTurns, currentSummary, priorNotes, priorEncounters, reports] = await Promise.all([
       SymptomIntake.findOne({ encounter_id: encounter._id }),
       ConsultationNote.findOne({ encounter_id: encounter._id }),
       DiagnosticOrder.find({ encounter_id: encounter._id }).sort({ created_at: -1 }),
+      ConsultationTurn.find({ encounter_id: encounter._id }).sort({ turn_number: 1 }),
+      ConsultationSummary.findOne({ encounter_id: encounter._id }),
       encounter.visit_type === 'REVISITING'
         ? ConsultationNote.find({
           doctor_id: req.doctor._id,
@@ -339,6 +449,12 @@ router.get('/encounter/:encounterId/cockpit', async (req, res) => {
     const priorIntakeDocuments = priorEncounters.length > 0
       ? await SymptomIntake.find({ encounter_id: { $in: priorEncounters.map((item) => item._id) } })
       : [];
+    const priorSummaryDocuments = priorEncounters.length > 0
+      ? await ConsultationSummary.find({
+        encounter_id: { $in: priorEncounters.map((item) => item._id) },
+        status: 'CONFIRMED',
+      }).sort({ confirmed_at: -1 })
+      : [];
     const priorIntakesByEncounter = new Map(
       priorIntakeDocuments.map((item) => [String(item.encounter_id), item]),
     );
@@ -349,6 +465,7 @@ router.get('/encounter/:encounterId/cockpit', async (req, res) => {
       queue_status: priorEncounter.queue_status,
       created_at: priorEncounter.created_at,
       intake: publicIntake(priorIntakesByEncounter.get(String(priorEncounter._id))),
+      summary: publicSummary(priorSummaryDocuments.find((item) => String(item.encounter_id) === String(priorEncounter._id))),
     }));
 
     await audit(req, encounter, 'DOCTOR_OPENED_CLINICAL_COCKPIT', 'SUCCESS', {
@@ -373,6 +490,8 @@ router.get('/encounter/:encounterId/cockpit', async (req, res) => {
       intake: publicIntake(intake),
       current_note: currentNote?.notes_text || '',
       current_orders: currentOrders,
+      conversation_turns: currentTurns.map(publicTurn),
+      consultation_summary: publicSummary(currentSummary),
       prior_notes: priorNotes,
       prior_intakes: priorIntakes,
       published_reports: publishedReports,
@@ -532,6 +651,161 @@ router.post('/encounter/:encounterId/notes', async (req, res) => {
   }
 });
 
+router.post('/encounter/:encounterId/consultation-turn', (req, res, next) => {
+  consultationAudioUpload.single('audio')(req, res, (error) => {
+    if (!error) return next();
+    if (error.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ success: false, error: 'CONSULTATION_AUDIO_TOO_LARGE' });
+    }
+    return res.status(400).json({ success: false, error: 'INVALID_CONSULTATION_AUDIO' });
+  });
+}, async (req, res) => {
+  try {
+    const encounter = await ownedEncounter(req, res);
+    if (!encounter) return undefined;
+    if (encounter.status === 'CLOSED') {
+      return res.status(403).json({ success: false, error: 'BOUNDED_ACCESS_EXPIRED' });
+    }
+    if (!consultationStarted(encounter)) {
+      return res.status(403).json({ success: false, error: 'CONSULTATION_NOT_STARTED' });
+    }
+
+    const speaker = String(req.body.speaker || '').trim().toUpperCase();
+    if (!['DOCTOR', 'PATIENT'].includes(speaker)) {
+      return res.status(400).json({ success: false, error: 'CONSULTATION_SPEAKER_REQUIRED' });
+    }
+    const sourceLanguage = normalizeLanguage(req.body.source_language);
+    const targetLanguage = normalizeLanguage(req.body.target_language);
+    if (!sourceLanguage || !targetLanguage) {
+      return res.status(400).json({ success: false, error: 'CONSULTATION_LANGUAGE_UNSUPPORTED' });
+    }
+    if (!req.file) {
+      return res.status(400).json({ success: false, error: 'CONSULTATION_AUDIO_REQUIRED' });
+    }
+
+    const result = await translateConsultationAudio({
+      audioBuffer: req.file.buffer,
+      mimeType: req.file.mimetype,
+      sourceLanguage,
+      targetLanguage,
+    });
+    const previousTurn = await ConsultationTurn.findOne({ encounter_id: encounter._id })
+      .sort({ turn_number: -1 })
+      .select('turn_number');
+    const turn = await ConsultationTurn.create({
+      encounter_id: encounter._id,
+      doctor_id: req.doctor._id,
+      patient_id: encounter.patient_id._id,
+      turn_number: (previousTurn?.turn_number || 0) + 1,
+      speaker,
+      source_language: result.source_language,
+      target_language: result.target_language,
+      original_text: result.original_text,
+      translated_text: result.translated_text,
+      transcription_confidence: result.transcription_confidence,
+      translation_status: 'COMPLETED',
+      audio_deleted: true,
+    });
+    await audit(req, encounter, 'MULTILINGUAL_CONSULTATION_TURN_RECORDED', 'SUCCESS', {
+      turn_id: String(turn._id),
+      turn_number: turn.turn_number,
+      speaker,
+      source_language: result.source_language,
+      target_language: result.target_language,
+      audio_retained: false,
+    });
+
+    return res.status(201).json({
+      success: true,
+      turn: publicTurn(turn),
+      audio_content: result.audio_content,
+      audio_content_type: result.audio_content_type,
+    });
+  } catch (error) {
+    if (error instanceof ConsultationTranslationError) {
+      return res.status(error.code === 'CONSULTATION_TRANSLATION_UNAVAILABLE' ? 503 : 422).json({
+        success: false,
+        error: error.code,
+        message: error.message,
+      });
+    }
+    console.error('Consultation translation turn error:', error);
+    return res.status(500).json({ success: false, error: 'CONSULTATION_TURN_FAILED' });
+  }
+});
+
+router.post('/encounter/:encounterId/consultation-summary/prepare', async (req, res) => {
+  try {
+    const encounter = await ownedEncounter(req, res);
+    if (!encounter) return undefined;
+    if (encounter.status === 'CLOSED') return res.status(403).json({ success: false, error: 'BOUNDED_ACCESS_EXPIRED' });
+    if (!consultationStarted(encounter)) return res.status(403).json({ success: false, error: 'CONSULTATION_NOT_STARTED' });
+
+    const [intake, turns, note] = await Promise.all([
+      SymptomIntake.findOne({ encounter_id: encounter._id }),
+      ConsultationTurn.find({ encounter_id: encounter._id }).sort({ turn_number: 1 }),
+      ConsultationNote.findOne({ encounter_id: encounter._id }),
+    ]);
+    const draft = buildConsultationSummary({ intake, turns, notesText: note?.notes_text || '' });
+    const summary = await ConsultationSummary.findOneAndUpdate(
+      { encounter_id: encounter._id, doctor_id: req.doctor._id, patient_id: encounter.patient_id._id },
+      {
+        $set: {
+          status: 'DRAFT',
+          summary_text: draft.summary_text,
+          sections: draft.sections,
+          confirmed_at: null,
+          updated_at: new Date(),
+        },
+        $setOnInsert: {
+          encounter_id: encounter._id,
+          doctor_id: req.doctor._id,
+          patient_id: encounter.patient_id._id,
+          version: 1,
+        },
+      },
+      { new: true, upsert: true, setDefaultsOnInsert: true },
+    );
+    return res.json({ success: true, summary: publicSummary(summary) });
+  } catch (error) {
+    console.error('Consultation summary preparation error:', error);
+    return res.status(500).json({ success: false, error: 'CONSULTATION_SUMMARY_PREPARE_FAILED' });
+  }
+});
+
+router.post('/encounter/:encounterId/consultation-summary/confirm', async (req, res) => {
+  try {
+    const encounter = await ownedEncounter(req, res);
+    if (!encounter) return undefined;
+    if (encounter.status === 'CLOSED') return res.status(403).json({ success: false, error: 'BOUNDED_ACCESS_EXPIRED' });
+    if (!consultationStarted(encounter)) return res.status(403).json({ success: false, error: 'CONSULTATION_NOT_STARTED' });
+    const summaryText = typeof req.body.summary_text === 'string' ? req.body.summary_text.trim() : '';
+    if (!summaryText) return res.status(400).json({ success: false, error: 'CONSULTATION_SUMMARY_REQUIRED' });
+    if (summaryText.length > 30000) return res.status(413).json({ success: false, error: 'CONSULTATION_SUMMARY_TOO_LARGE' });
+
+    const summary = await ConsultationSummary.findOne({
+      encounter_id: encounter._id,
+      doctor_id: req.doctor._id,
+      patient_id: encounter.patient_id._id,
+    });
+    if (!summary) return res.status(409).json({ success: false, error: 'CONSULTATION_SUMMARY_PREPARE_REQUIRED' });
+    summary.status = 'CONFIRMED';
+    summary.summary_text = summaryText;
+    summary.sections = { ...(summary.sections || {}), doctor_reviewed: true };
+    summary.confirmed_at = new Date();
+    summary.version = (summary.version || 0) + 1;
+    await summary.save();
+    await audit(req, encounter, 'CONSULTATION_SUMMARY_CONFIRMED', 'SUCCESS', {
+      summary_id: String(summary._id),
+      version: summary.version,
+    });
+    return res.json({ success: true, summary: publicSummary(summary) });
+  } catch (error) {
+    console.error('Consultation summary confirmation error:', error);
+    return res.status(500).json({ success: false, error: 'CONSULTATION_SUMMARY_CONFIRM_FAILED' });
+  }
+});
+
 router.post('/encounter/:encounterId/order-diagnostic', async (req, res) => {
   try {
     const encounter = await ownedEncounter(req, res);
@@ -593,6 +867,19 @@ router.post('/encounter/:encounterId/end', async (req, res) => {
       return res.status(400).json({ success: false, error: 'ENCOUNTER_ALREADY_CLOSED' });
     }
 
+    const confirmedSummary = await ConsultationSummary.findOne({
+      encounter_id: encounter._id,
+      doctor_id: req.doctor._id,
+      patient_id: encounter.patient_id._id,
+      status: 'CONFIRMED',
+    });
+    if (!confirmedSummary) {
+      return res.status(409).json({
+        success: false,
+        error: 'CONSULTATION_SUMMARY_CONFIRMATION_REQUIRED',
+      });
+    }
+
     encounter.status = 'CLOSED';
     encounter.ended_at = new Date();
     await encounter.save();
@@ -600,10 +887,14 @@ router.post('/encounter/:encounterId/end', async (req, res) => {
       { encounter_id: encounter._id },
       { $set: { audio_deleted: true } },
     );
+    await ConsultationTurn.updateMany(
+      { encounter_id: encounter._id },
+      { $set: { audio_deleted: true } },
+    );
     await audit(req, encounter, 'CONSULTATION_ENDED_BOUNDED_ACCESS_TERMINATED', 'SUCCESS', {
       ended_at: encounter.ended_at,
       raw_audio_deleted: true,
-      retained: ['transcript', 'structured_intake', 'consultation_notes', 'audit_ledger'],
+      retained: ['transcript', 'structured_intake', 'consultation_turns', 'confirmed_consultation_summary', 'consultation_notes', 'audit_ledger'],
     });
 
     return res.json({ success: true, encounter: publicEncounter(encounter) });

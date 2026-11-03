@@ -177,6 +177,31 @@ function grantTestType(grant) {
   return grant.diagnostic_order_id?.test_type || grant.requested_test_type || null;
 }
 
+function grantRequestKey(grant) {
+  if (grant.request_key) return grant.request_key;
+  if (grant.diagnostic_order_id?._id || grant.diagnostic_order_id) {
+    return `DOCTOR:${grant.patient_id?._id || grant.patient_id}:${grant.laboratory_id}:${grant.diagnostic_order_id?._id || grant.diagnostic_order_id}`;
+  }
+  return `PATIENT:${grant.patient_id?._id || grant.patient_id}:${grant.laboratory_id}:${grant.requested_test_type || ''}`;
+}
+
+function grantPriority(grant) {
+  if (grant.published_report_id) return 4;
+  if (grant.status === 'ACTIVE') return 3;
+  if (grant.status === 'CANCELLED') return 2;
+  return 1;
+}
+
+function deduplicateGrants(grants) {
+  const unique = new Map();
+  grants.forEach((grant) => {
+    const key = grantRequestKey(grant);
+    const current = unique.get(key);
+    if (!current || grantPriority(grant) > grantPriority(current)) unique.set(key, grant);
+  });
+  return [...unique.values()];
+}
+
 function checkRevision(req, report) {
   if (!Number.isInteger(req.body.workflow_revision) || req.body.workflow_revision < 0) fail(400, 'REPORT_REVISION_REQUIRED');
   if (req.body.workflow_revision !== (report.workflow_revision || 0)) fail(409, 'REPORT_CHANGED');
@@ -325,13 +350,14 @@ router.get('/staff', (req, res) => res.json({
 
 router.get('/dashboard/:labId', handle(async (req, res) => {
   if (req.params.labId !== String(req.laboratory._id)) fail(403, 'LABORATORY_OWNERSHIP_REQUIRED');
-  const [grants, reports] = await Promise.all([
+  const [loadedGrants, reports] = await Promise.all([
     LabAccessGrant.find({ laboratory_id: req.laboratory._id })
       .populate('patient_id', 'name date_of_birth age gender phone')
       .populate({ path: 'diagnostic_order_id', populate: { path: 'doctor_id', select: 'name' } })
       .sort({ _id: -1 }),
     DiagnosticReport.find({ laboratory_id: req.laboratory._id }).sort({ created_at: -1 }),
   ]);
+  const grants = deduplicateGrants(loadedGrants);
   const reportsByGrant = new Map(reports.map((report) => [String(report.lab_access_grant_id), report]));
   const activeReportIds = new Set();
   const worklist = grants.map((grant) => {

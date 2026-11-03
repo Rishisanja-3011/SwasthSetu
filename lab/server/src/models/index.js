@@ -7,6 +7,8 @@ const Laboratory = require('./Laboratory');
 const Encounter = require('./Encounter');
 const SymptomIntake = require('./SymptomIntake');
 const ConsultationNote = require('./ConsultationNote');
+const ConsultationTurn = require('./ConsultationTurn');
+const ConsultationSummary = require('./ConsultationSummary');
 const DiagnosticOrder = require('./DiagnosticOrder');
 const LabAccessGrant = require('./LabAccessGrant');
 const DiagnosticReport = require('./DiagnosticReport');
@@ -27,6 +29,8 @@ module.exports = {
   Encounter,
   SymptomIntake,
   ConsultationNote,
+  ConsultationTurn,
+  ConsultationSummary,
   DiagnosticOrder,
   LabAccessGrant,
   DiagnosticReport,

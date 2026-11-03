@@ -98,7 +98,10 @@ export function HomeScreen() {
       ));
       return grant ? [grant, ...withoutDuplicate] : currentGrants;
     });
-    navigate('/', { replace: true, state: { labAccessGranted: true } });
+    setSelectedLabEntity(null);
+    setIsScannerOpen(false);
+    setManualCode('');
+    setAccessGrantedMessage('Limited laboratory access has been granted. Your report request has been sent to the laboratory.');
   };
 
   const activeGrant = labGrants.find((g) => g.status === 'ACTIVE');
@@ -106,7 +109,7 @@ export function HomeScreen() {
   return (
     <div className="fade-in">
       {accessGrantedMessage && (
-        <div role="status" className="info-banner success" style={{ marginBottom: 18, display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div role="status" className="info-banner success" style={{ marginBottom: 18, display: 'flex', alignItems: 'center', gap: 8, padding: '12px 14px', borderRadius: 10, color: 'var(--teal-900)', backgroundColor: 'var(--teal-50)', border: '1px solid var(--teal-200)' }}>
           <ShieldCheck size={18} />
           <span>{accessGrantedMessage}</span>
         </div>

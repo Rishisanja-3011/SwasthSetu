@@ -15,6 +15,8 @@ legacy reference and is not modified by this project.
 | `encounters` | Doctor consultations with `OPEN`/`CLOSED` access boundaries |
 | `symptomintakes` | Patient-confirmed transcript and structured intake |
 | `consultationnotes` | Doctor notes scoped to one doctor-patient encounter |
+| `consultationturns` | Doctor-controlled multilingual consultation turns; transcripts and translations only, no raw audio |
+| `consultationsummaries` | Doctor-reviewed unified intake/conversation summary versions |
 | `diagnosticorders` | Tests ordered from a doctor encounter |
 | `labaccessgrants` | Four-field laboratory permission, request source/test type, and active/expired/cancelled lifecycle |
 | `diagnosticreports` | Report extraction, review, and publication state |

@@ -181,11 +181,10 @@ export const patientApi = {
   },
 
   async approveLabGrant({ laboratory, testType = null }) {
-    const result = await request('/patient/lab-grants', {
+    return request('/patient/lab-grants', {
       method: 'POST',
       body: JSON.stringify({ laboratory_code: laboratory.qr_code_id, ...(testType ? { test_type: testType } : {}) }),
     });
-    return result.grant;
   },
 
   async createEncounter({ doctor, visitType }) {

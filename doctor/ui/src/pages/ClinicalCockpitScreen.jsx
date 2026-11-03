@@ -21,6 +21,8 @@ import { StatusBadge } from '../components/StatusBadge';
 import { DualSymptomIntakeCard } from '../components/DualSymptomIntakeCard';
 import { RevisitingHistorySection } from '../components/RevisitingHistorySection';
 import { DiagnosticOrderModal } from '../components/DiagnosticOrderModal';
+import { MultilingualConsultationBridge } from '../components/MultilingualConsultationBridge';
+import { ConsultationSummaryReviewModal } from '../components/ConsultationSummaryReviewModal';
 import { useDoctorAuth } from '../context/DoctorAuthContext';
 
 export const ClinicalCockpitScreen = () => {
@@ -41,6 +43,9 @@ export const ClinicalCockpitScreen = () => {
   const [startingConsultation, setStartingConsultation] = useState(false);
   const [endingConsultation, setEndingConsultation] = useState(false);
   const [consultationEnded, setConsultationEnded] = useState(false);
+  const [summaryDraft, setSummaryDraft] = useState(null);
+  const [summaryModalOpen, setSummaryModalOpen] = useState(false);
+  const [confirmingSummary, setConfirmingSummary] = useState(false);
 
   // Fetch Cockpit Data on Mount
   useEffect(() => {
@@ -118,7 +123,15 @@ export const ClinicalCockpitScreen = () => {
     }
   };
 
-  // Handle: End Consultation (Closure & Access Lock)
+  const handleTurnCreated = (turn) => {
+    setCockpitData((prev) => ({
+      ...prev,
+      conversation_turns: [...(prev?.conversation_turns || []), turn],
+    }));
+  };
+
+  // Prepare the unified summary first. The doctor must review and confirm it
+  // before the encounter can be closed by the backend.
   const handleEndConsultation = async () => {
     const confirmEnd = window.confirm(
       'Are you sure you want to end this consultation?\n\n• Encounter will be CLOSED\n• Patient will see "Consultation completed"\n• Doctor query access will terminate (403 locked)\n• Patient will be removed from active queue\n• Raw voice audio will be permanently destroyed'
@@ -131,12 +144,29 @@ export const ClinicalCockpitScreen = () => {
       if (notesText.trim()) {
         await doctorApi.saveConsultationNotes(encounterId, notesText);
       }
+      const summary = await doctorApi.prepareConsultationSummary(encounterId);
+      setSummaryDraft(summary);
+      setSummaryModalOpen(true);
+    } catch (err) {
+      alert(err.message || 'Could not prepare the consultation summary');
+    } finally {
+      setEndingConsultation(false);
+    }
+  };
+
+  const handleConfirmSummaryAndEnd = async () => {
+    if (!summaryDraft?.summary_text?.trim()) return;
+    setConfirmingSummary(true);
+    try {
+      await doctorApi.confirmConsultationSummary(encounterId, summaryDraft.summary_text);
       await doctorApi.endConsultation(encounterId);
+      setSummaryModalOpen(false);
       setConsultationEnded(true);
       await refreshQueue();
     } catch (err) {
-      alert(err.message || 'Error ending consultation');
-      setEndingConsultation(false);
+      alert(err.message || 'Could not confirm the consultation summary');
+    } finally {
+      setConfirmingSummary(false);
     }
   };
 
@@ -313,6 +343,7 @@ export const ClinicalCockpitScreen = () => {
   const intake = cockpitData?.intake;
   const priorNotes = cockpitData?.prior_notes || [];
   const priorIntakes = cockpitData?.prior_intakes || [];
+  const priorSummaries = priorIntakes.filter((item) => item.summary).map((item) => item.summary);
   const publishedReports = cockpitData?.published_reports || [];
   const currentOrders = cockpitData?.current_orders || [];
 
@@ -455,13 +486,22 @@ export const ClinicalCockpitScreen = () => {
       {/* 1. DUAL SYMPTOM VIEW (Verbatim statement vs Structured AI intake) */}
       <DualSymptomIntakeCard intake={intake} />
 
+      <MultilingualConsultationBridge
+        encounterId={encounterId}
+        isActive={isConsultationActive}
+        intake={intake}
+        initialTurns={cockpitData?.conversation_turns || []}
+        onTurnCreated={handleTurnCreated}
+      />
+
       {/* 2. BOUNDED ACCESS CONDITIONAL SECTIONS */}
       {/* CASE A: REVISITING -> Shows prior notes by this doctor + all published reports */}
       {isRevisiting && (
         <RevisitingHistorySection
           encounterId={encounterId}
           priorNotes={priorNotes}
-          priorIntakes={priorIntakes}
+            priorIntakes={priorIntakes}
+            priorSummaries={priorSummaries}
           publishedReports={publishedReports}
           doctorName={doctor?.name || 'Dr. Ramesh Mehta'}
         />
@@ -711,7 +751,7 @@ export const ClinicalCockpitScreen = () => {
           onClick={handleEndConsultation}
           className="btn-danger"
           style={{ padding: '12px 28px', fontSize: '0.94rem' }}
-          disabled={endingConsultation}
+          disabled={endingConsultation || !isConsultationActive}
         >
           <span>{endingConsultation ? 'Closing Encounter...' : 'End Consultation & Lock'}</span>
         </button>
@@ -728,6 +768,15 @@ export const ClinicalCockpitScreen = () => {
             current_orders: [...(prev.current_orders || []), newOrder],
           }));
         }}
+      />
+
+      <ConsultationSummaryReviewModal
+        isOpen={summaryModalOpen}
+        summaryText={summaryDraft?.summary_text || ''}
+        onChange={(summaryText) => setSummaryDraft((current) => ({ ...current, summary_text: summaryText }))}
+        onClose={() => setSummaryModalOpen(false)}
+        onConfirm={handleConfirmSummaryAndEnd}
+        confirming={confirmingSummary}
       />
     </div>
   );

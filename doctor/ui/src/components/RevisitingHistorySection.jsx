@@ -25,6 +25,7 @@ function IntakeField({ label, value }) {
 export const RevisitingHistorySection = ({
   priorNotes = [],
   priorIntakes = [],
+  priorSummaries = [],
   publishedReports = [],
   doctorName = 'Dr. Ramesh Mehta',
   encounterId,
@@ -83,6 +84,19 @@ export const RevisitingHistorySection = ({
           <span>Patient Granted Bounded Historical Access</span>
         </div>
       </div>
+
+      {priorSummaries.length > 0 && (
+        <div className="v-card" style={{ marginBottom: 20, borderLeft: '5px solid #0D9488' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+            <ShieldCheck size={17} color="#0D9488" />
+            <strong style={{ fontSize: '0.98rem', color: 'var(--main-text)' }}>Unified Summary from Previous Consultation</strong>
+            <span style={{ marginLeft: 'auto', fontSize: '0.7rem', fontWeight: 800, color: '#0D9488', background: '#E6F7F2', padding: '3px 8px', borderRadius: 8 }}>DOCTOR CONFIRMED</span>
+          </div>
+          <p style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: '0.86rem', lineHeight: 1.6, color: 'var(--main-text)' }}>
+            {priorSummaries[0].summary_text}
+          </p>
+        </div>
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 20 }}>
         {/* 1. Prior Consultation Notes (Author: THIS Doctor ONLY) */}

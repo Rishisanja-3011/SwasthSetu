@@ -27,6 +27,11 @@ const labAccessGrantSchema = new mongoose.Schema({
     trim: true,
     uppercase: true,
   },
+  request_key: {
+    type: String,
+    default: null,
+    index: true,
+  },
   status: {
     type: String,
     enum: ['ACTIVE', 'EXPIRED', 'CANCELLED'],

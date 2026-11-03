@@ -28,7 +28,11 @@ function parseResponse(response, json) {
 
 async function request(path, options = {}, authenticated = true) {
   const headers = new Headers(options.headers || {});
-  if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  if (options.body
+    && !(typeof FormData !== 'undefined' && options.body instanceof FormData)
+    && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
   if (authenticated) {
     const token = doctorApi.getAccessToken();
     if (token) headers.set('Authorization', `Bearer ${token}`);
@@ -140,6 +144,34 @@ export const doctorApi = {
       body: JSON.stringify({ notes_text: notesText }),
     });
     return result.note;
+  },
+
+  async processConsultationTurn(encounterId, { audio, speaker, sourceLanguage, targetLanguage }) {
+    const formData = new FormData();
+    formData.append('audio', audio, audio.name || 'consultation-turn.webm');
+    formData.append('speaker', speaker);
+    formData.append('source_language', sourceLanguage);
+    formData.append('target_language', targetLanguage);
+    const result = await request(`${API_BASE}/encounter/${encodeURIComponent(encounterId)}/consultation-turn`, {
+      method: 'POST',
+      body: formData,
+    });
+    return result;
+  },
+
+  async prepareConsultationSummary(encounterId) {
+    const result = await request(`${API_BASE}/encounter/${encodeURIComponent(encounterId)}/consultation-summary/prepare`, {
+      method: 'POST',
+    });
+    return result.summary;
+  },
+
+  async confirmConsultationSummary(encounterId, summaryText) {
+    const result = await request(`${API_BASE}/encounter/${encodeURIComponent(encounterId)}/consultation-summary/confirm`, {
+      method: 'POST',
+      body: JSON.stringify({ summary_text: summaryText }),
+    });
+    return result.summary;
   },
 
   async orderDiagnostic(encounterId, { test_type = 'CBC', clinical_notes = '' }) {

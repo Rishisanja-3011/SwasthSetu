@@ -256,6 +256,30 @@ function uploadAudio(req, res, next) {
   });
 }
 
+function labRequestKey(patientId, laboratoryId, diagnosticOrderId, testType) {
+  if (diagnosticOrderId) {
+    return `DOCTOR:${patientId}:${laboratoryId}:${diagnosticOrderId}`;
+  }
+  return `PATIENT:${patientId}:${laboratoryId}:${String(testType || '').toUpperCase()}`;
+}
+
+function pendingPatientDoctorOrder(patientId) {
+  return DiagnosticOrder.findOne({ patient_id: patientId, status: 'ORDERED' }).sort({ created_at: -1 });
+}
+
+function latestPatientDoctorOrder(patientId) {
+  return DiagnosticOrder.findOne({ patient_id: patientId }).sort({ created_at: -1 });
+}
+
+async function publishedReportForOrder(order) {
+  if (!order) return null;
+  return DiagnosticReport.findOne({
+    diagnostic_order_id: order._id,
+    patient_id: order.patient_id,
+    status: 'PUBLISHED',
+  }).select('_id test_type laboratory_id published_at');
+}
+
 function explanationForObservation(observation) {
   if (observation.reference_low === null || observation.reference_high === null) {
     return `Your ${observation.test_name_normalized} was ${observation.value} ${observation.unit || ''}. The laboratory did not provide a reference range.`.trim();
@@ -432,19 +456,26 @@ router.get('/lab-grants/options', async (req, res) => {
       return res.status(400).json({ success: false, error: 'LABORATORY_NOT_FOUND_OR_UNAPPROVED' });
     }
 
-    const order = await DiagnosticOrder.findOne({ patient_id: patient._id, status: 'ORDERED' })
+    const pendingOrder = await pendingPatientDoctorOrder(patient._id)
       .populate('doctor_id', 'name qr_code_id specialty clinic_name')
       .sort({ created_at: -1 });
+    const order = pendingOrder || await latestPatientDoctorOrder(patient._id)
+      .populate('doctor_id', 'name qr_code_id specialty clinic_name')
+      .sort({ created_at: -1 });
+    const fulfilledReport = await publishedReportForOrder(order);
+    const fulfilled = Boolean(fulfilledReport || order?.status === 'COMPLETED');
 
     return res.json({
       success: true,
       laboratory: { id: provider.provider_id, name: provider.provider.name, code: provider.provider_code },
-      request_source: order ? 'DOCTOR_ORDER' : 'PATIENT_INITIATED',
+      request_source: fulfilled ? 'DOCTOR_ORDER_FULFILLED' : order ? 'DOCTOR_ORDER' : 'PATIENT_INITIATED',
       doctor_order: order ? {
         id: order._id,
         test_type: order.test_type,
         clinical_notes: order.clinical_notes,
         ordering_doctor: order.doctor_id?.name || '',
+        status: order.status,
+        fulfilled_report_id: fulfilledReport?._id || null,
       } : null,
       report_options: order ? [] : [
         { value: 'CBC', label: 'CBC (Complete Blood Count)' },
@@ -469,8 +500,19 @@ router.post('/lab-grants', async (req, res) => {
 
     // Resolve the order server-side. Never trust a browser-supplied order id
     // or silently turn a patient-only request into a CBC doctor order.
-    const latestOrder = await DiagnosticOrder.findOne({ patient_id: patient._id, status: 'ORDERED' })
-      .sort({ created_at: -1 });
+    const latestPendingOrder = await pendingPatientDoctorOrder(patient._id);
+    const latestOrder = latestPendingOrder || await latestPatientDoctorOrder(patient._id);
+    const fulfilledReport = await publishedReportForOrder(latestOrder);
+    if (latestOrder && (fulfilledReport || latestOrder.status === 'COMPLETED')) {
+      return res.json({
+        success: true,
+        already_fulfilled: true,
+        message: 'This doctor-ordered report has already been fulfilled and will not be sent again.',
+        doctor_order_id: latestOrder._id,
+        report_id: fulfilledReport?._id || null,
+      });
+    }
+
     const orderId = latestOrder?._id || null;
     const requestSource = latestOrder ? 'DOCTOR_ORDER' : 'PATIENT_INITIATED';
     const requestedTestType = latestOrder
@@ -481,17 +523,62 @@ router.post('/lab-grants', async (req, res) => {
       return res.status(400).json({ success: false, error: 'REPORT_TYPE_REQUIRED' });
     }
 
+    const requestKey = labRequestKey(patient._id, provider.provider_id, orderId, requestedTestType);
+    const requestIdentity = orderId
+      ? { diagnostic_order_id: orderId }
+      : { diagnostic_order_id: null, requested_test_type: requestedTestType };
     const existing = await LabAccessGrant.findOne({
       patient_id: patient._id,
       laboratory_id: provider.provider_id,
-      status: 'ACTIVE',
-      request_source: requestSource,
-      ...(orderId
-        ? { diagnostic_order_id: orderId }
-        : { diagnostic_order_id: null, requested_test_type: requestedTestType }),
-    });
+      $or: [{ request_key: requestKey }, requestIdentity],
+    }).sort({ granted_at: -1 });
     if (existing) {
-      return res.json({ success: true, grant: existing, already_active: true });
+      if (existing.status === 'ACTIVE') {
+        return res.json({ success: true, grant: existing, already_active: true });
+      }
+      if (existing.published_report_id) {
+        return res.json({
+          success: true,
+          already_fulfilled: true,
+          message: 'This report request has already been fulfilled and will not be sent again.',
+          grant: existing,
+        });
+      }
+
+      // Reuse the same logical request after cancellation so the laboratory
+      // worklist cannot accumulate duplicate rows for a re-request.
+      if (existing.report_id) {
+        // Keep the cancelled report and its original file as audit history,
+        // but release the grant's one-report slot for the new attempt.
+        await DiagnosticReport.updateOne(
+          { _id: existing.report_id, status: 'CANCELLED', lab_access_grant_id: existing._id },
+          { $set: { lab_access_grant_id: null } },
+        );
+      }
+      existing.status = 'ACTIVE';
+      existing.request_source = requestSource;
+      existing.requested_test_type = requestedTestType;
+      existing.request_key = requestKey;
+      existing.cancellation_reason = null;
+      existing.cancelled_at = null;
+      existing.cancelled_by = null;
+      existing.report_id = null;
+      await existing.save();
+      await AuditEvent.create({
+        actor_type: 'PATIENT',
+        actor_id: patient._id.toString(),
+        action: 'PATIENT_REAPPROVED_CANCELLED_LAB_REQUEST',
+        resource_type: 'LabAccessGrant',
+        resource_id: existing._id.toString(),
+        patient_id: patient._id,
+        outcome: 'SUCCESS',
+        details: {
+          request_key: requestKey,
+          request_source: requestSource,
+          test_type: requestedTestType,
+        },
+      });
+      return res.json({ success: true, grant: existing, reactivated: true });
     }
 
     const grant = await LabAccessGrant.create({
@@ -500,6 +587,7 @@ router.post('/lab-grants', async (req, res) => {
       diagnostic_order_id: orderId,
       request_source: requestSource,
       requested_test_type: requestedTestType,
+      request_key: requestKey,
       shared_fields: ['name', 'date_of_birth', 'gender', 'phone'],
       status: 'ACTIVE',
     });

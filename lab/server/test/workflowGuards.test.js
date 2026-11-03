@@ -6,6 +6,11 @@ const express = require('express');
 const models = require('../src/models');
 const doctorRouter = require('../src/routes/doctorRoutes');
 const { issueToken } = require('../src/security/tokens');
+const {
+  ConsultationTranslationError,
+  normalizeLanguage,
+  translateConsultationAudio,
+} = require('../src/services/consultationTranslationService');
 
 const USER_ID = '000000000000000000000901';
 const DOCTOR_ID = '000000000000000000000902';
@@ -118,4 +123,42 @@ test('patient-initiated grant fields and cancellation notification fields are va
     lab_access_grant_id: grant._id,
   });
   assert.equal(notification.validateSync(), undefined);
+});
+
+test('consultation turns and summaries preserve transcript provenance without raw audio', async () => {
+  const turn = new models.ConsultationTurn({
+    encounter_id: ENCOUNTER_ID,
+    doctor_id: DOCTOR_ID,
+    patient_id: PATIENT_ID,
+    turn_number: 1,
+    speaker: 'PATIENT',
+    source_language: 'hi',
+    target_language: 'en',
+    original_text: 'तीन दिन से बुखार है',
+    translated_text: 'Fever for three days',
+  });
+  assert.equal(turn.validateSync(), undefined);
+  assert.equal(turn.audio_deleted, true);
+
+  const summary = new models.ConsultationSummary({
+    encounter_id: ENCOUNTER_ID,
+    doctor_id: DOCTOR_ID,
+    patient_id: PATIENT_ID,
+    summary_text: 'Unified consultation summary',
+    sections: { consultation_turns: [{ turn_id: turn._id }] },
+  });
+  assert.equal(summary.validateSync(), undefined);
+  assert.equal(normalizeLanguage('hi-IN'), 'hi');
+  assert.equal(normalizeLanguage('xx'), null);
+
+  await assert.rejects(
+    () => translateConsultationAudio({
+      audioBuffer: Buffer.from('audio'),
+      mimeType: 'audio/webm',
+      sourceLanguage: 'hi',
+      targetLanguage: 'en',
+    }),
+    (error) => error instanceof ConsultationTranslationError
+      && error.code === 'CONSULTATION_TRANSLATION_UNAVAILABLE',
+  );
 });

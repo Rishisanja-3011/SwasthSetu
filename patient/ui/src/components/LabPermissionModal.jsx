@@ -10,12 +10,14 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
   const [accessOptions, setAccessOptions] = useState(null);
   const [selectedTestType, setSelectedTestType] = useState('CBC');
   const [optionsError, setOptionsError] = useState('');
+  const [approvalMessage, setApprovalMessage] = useState('');
 
   useEffect(() => {
     if (!isOpen || !labEntity?.qr_code_id) return undefined;
     let cancelled = false;
     setOptionsLoading(true);
     setOptionsError('');
+    setApprovalMessage('');
     setAccessOptions(null);
     setSelectedTestType('CBC');
     patientApi.getLabGrantOptions(labEntity)
@@ -38,12 +40,16 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
   const handleGrant = async () => {
     setLoading(true);
     try {
-        const grant = await patientApi.approveLabGrant({
+        const result = await patientApi.approveLabGrant({
           patient,
           laboratory: labEntity,
           testType: accessOptions?.request_source === 'PATIENT_INITIATED' ? selectedTestType : null,
         });
-      await onSuccess(grant);
+      if (result.already_fulfilled) {
+        setApprovalMessage(result.message || 'This request has already been fulfilled and will not be sent again.');
+        return;
+      }
+      await onSuccess(result.grant);
     } catch (err) {
       alert('Failed to grant laboratory access: ' + err.message);
     } finally {
@@ -153,6 +159,18 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
           </div>
         )}
 
+        {!optionsLoading && accessOptions?.request_source === 'DOCTOR_ORDER_FULFILLED' && accessOptions.doctor_order && (
+          <div style={{ backgroundColor: '#f0fdfa', border: '1px solid var(--teal-200)', borderRadius: 12, padding: 14, marginBottom: 16 }}>
+            <p style={{ fontSize: '0.78rem', color: 'var(--teal-800)', margin: '0 0 4px', textTransform: 'uppercase', fontWeight: 700 }}>
+              Doctor-ordered report already fulfilled
+            </p>
+            <strong style={{ color: 'var(--navy-900)', fontSize: '0.9rem' }}>{accessOptions.doctor_order.test_type}</strong>
+            <div style={{ fontSize: '0.8rem', color: 'var(--slate-600)', marginTop: 5 }}>
+              This request was already completed by the laboratory and will not be sent again.
+            </div>
+          </div>
+        )}
+
         {!optionsLoading && accessOptions?.request_source === 'PATIENT_INITIATED' && (
           <div style={{
             backgroundColor: '#f8fafc',
@@ -178,6 +196,12 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
         {optionsError && (
           <div role="alert" style={{ color: '#b91c1c', fontSize: '0.8rem', marginBottom: 14 }}>
             {optionsError}
+          </div>
+        )}
+
+        {approvalMessage && (
+          <div role="status" style={{ color: 'var(--teal-800)', backgroundColor: 'var(--teal-50)', border: '1px solid var(--teal-200)', borderRadius: 8, padding: '9px 10px', fontSize: '0.8rem', marginBottom: 14 }}>
+            {approvalMessage}
           </div>
         )}
 
@@ -213,10 +237,10 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
             type="button"
             className="btn btn-primary"
             onClick={handleGrant}
-            disabled={loading}
+            disabled={loading || optionsLoading || Boolean(optionsError) || Boolean(approvalMessage) || accessOptions?.request_source === 'DOCTOR_ORDER_FULFILLED'}
             style={{ flex: 2 }}
           >
-            {loading ? 'Authorizing...' : 'Allow Limited Access'}
+            {loading ? 'Authorizing...' : accessOptions?.request_source === 'DOCTOR_ORDER_FULFILLED' ? 'Report Already Fulfilled' : 'Allow Limited Access'}
           </button>
         </div>
       </div>

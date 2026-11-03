@@ -19,7 +19,7 @@ export default function LabDashboardView({
   const [cancelError, setCancelError] = useState('');
   const [cancelSubmitting, setCancelSubmitting] = useState(false);
   const reportList = reports || [];
-  const pendingVisits = (worklist || []).filter((grant) => grant.grant_status === 'ACTIVE' && !grant.report_id);
+  const pendingVisits = (worklist || []).filter((grant) => grant.grant_status === 'ACTIVE');
   const metricRows = (() => {
     if (selectedMetric === 'pending') return pendingVisits;
     if (selectedMetric === 'reports') return reportList.filter((report) => report.status !== 'NEEDS_REVIEW');
@@ -124,14 +124,14 @@ export default function LabDashboardView({
           <div className="card-title-group">
             <h3 className="card-title">Pending Patient Visits</h3>
             <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-              ({pendingVisits.length} awaiting upload)
+              ({pendingVisits.length} active request{pendingVisits.length === 1 ? '' : 's'})
             </span>
           </div>
         </div>
 
         {pendingVisits.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-muted)' }}>
-            <p style={{ fontSize: '0.9rem' }}>No pending laboratory visits.</p>
+              <p style={{ fontSize: '0.9rem' }}>No active laboratory requests.</p>
             <p style={{ fontSize: '0.78rem', marginTop: '0.35rem' }}>
               When a patient scans the lab QR code and approves sharing, their visit will appear here.
             </p>
@@ -149,7 +149,7 @@ export default function LabDashboardView({
                 </tr>
               </thead>
               <tbody>
-                {pendingVisits.map((item) => {
+               {pendingVisits.map((item) => {
                   const isActive = item.grant_status === 'ACTIVE';
 
                   return (
