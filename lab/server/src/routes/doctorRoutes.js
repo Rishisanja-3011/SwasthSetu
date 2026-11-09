@@ -247,25 +247,40 @@ function buildConsultationSummary({ intake, turns, notesText }) {
     created_at: turn.created_at,
   }));
   const lines = ['UNIFIED CONSULTATION SUMMARY', '', 'Original patient intake:'];
-  const intakeFields = [
-    ['Chief complaint', intakeData.chief_complaint],
-    ['Duration', intakeData.duration],
-    ['Symptoms', listValue(intakeData.symptoms).join(', ')],
-    ['Negative symptoms', listValue(intakeData.negative_symptoms).join(', ')],
-    ['Allergies', listValue(intakeData.allergies).join(', ') || intakeData.allergy_status],
-    ['Relevant history', listValue(intakeData.relevant_history).join(', ')],
-    ['Medications', listValue(intakeData.medications).join(', ')],
-  ];
-  intakeFields.forEach(([label, value]) => {
-    lines.push(`${label}: ${value || 'Not available'}`);
-  });
+  const isSkippedIntake = intakeData.input_mode === 'SKIPPED' || intakeData.extraction_status === 'SKIPPED';
+  const hasIntakeContent = Boolean(
+    intakeData.chief_complaint ||
+    (Array.isArray(intakeData.symptoms) && intakeData.symptoms.length > 0) ||
+    intakeData.raw_transcript ||
+    intakeData.transcript
+  );
+
+  if (isSkippedIntake || !hasIntakeContent) {
+    lines.push('Pre-consultation intake was skipped by returning patient for this follow-up consultation.');
+  } else {
+    const intakeFields = [
+      ['Chief complaint', intakeData.chief_complaint],
+      ['Duration', intakeData.duration],
+      ['Symptoms', listValue(intakeData.symptoms).join(', ')],
+      ['Negative symptoms', listValue(intakeData.negative_symptoms).join(', ')],
+      ['Allergies', listValue(intakeData.allergies).join(', ') || intakeData.allergy_status],
+      ['Relevant history', listValue(intakeData.relevant_history).join(', ')],
+      ['Medications', listValue(intakeData.medications).join(', ')],
+    ];
+    intakeFields.forEach(([label, value]) => {
+      lines.push(`${label}: ${value || 'Not available'}`);
+    });
+  }
 
   lines.push('', 'Verified consultation conversation:');
   if (conversation.length === 0) {
     lines.push('No multilingual consultation turns recorded.');
   } else {
     conversation.forEach((turn, index) => {
-      lines.push(`${index + 1}. ${turn.speaker}: ${turn.translated_text}`);
+      // When speaker is DOCTOR: turn.original_text is what the doctor spoke in doctor's language.
+      // When speaker is PATIENT: turn.translated_text is what was translated into doctor's language.
+      const doctorLanguageText = turn.speaker === 'DOCTOR' ? (turn.original_text || turn.translated_text) : (turn.translated_text || turn.original_text);
+      lines.push(`${index + 1}. ${turn.speaker}: ${doctorLanguageText}`);
     });
   }
   lines.push('', 'Doctor-entered clinical notes:', notesText?.trim() || 'Not provided.');
@@ -430,9 +445,11 @@ router.get('/encounter/:encounterId/cockpit', async (req, res) => {
           _id: { $ne: encounter._id },
         }).select('_id visit_type status queue_status created_at started_at ended_at').sort({ created_at: -1 })
         : [],
-      DiagnosticReport.find({ patient_id: encounter.patient_id._id, status: 'PUBLISHED' })
-        .populate('laboratory_id')
-        .sort({ published_at: -1 }),
+      encounter.visit_type === 'REVISITING'
+        ? DiagnosticReport.find({ patient_id: encounter.patient_id._id, status: 'PUBLISHED' })
+          .populate('laboratory_id')
+          .sort({ published_at: -1 })
+        : [],
     ]);
 
     const publishedReports = await Promise.all(reports.map(async (report) => ({
