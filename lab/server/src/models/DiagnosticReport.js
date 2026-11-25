@@ -67,6 +67,10 @@ const diagnosticReportSchema = new mongoose.Schema({
     type: [String],
     default: [],
   },
+  extraction_issues: {
+    type: [mongoose.Schema.Types.Mixed],
+    default: undefined,
+  },
   publish_blocking_reasons: {
     type: [String],
     default: [],

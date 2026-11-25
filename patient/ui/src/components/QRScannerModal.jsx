@@ -1,9 +1,11 @@
+import { useTranslation } from 'react-i18next';
 import React, { useEffect, useRef, useState } from 'react';
 import { X, Camera, QrCode, AlertCircle, ArrowRight, Stethoscope, Building2 } from 'lucide-react';
 import { patientApi } from '../services/patientApi';
 import { Html5Qrcode } from 'html5-qrcode';
 
 export function QRScannerModal({ isOpen, onClose, onCodeResolved }) {
+  const { t } = useTranslation();
   const [manualCode, setManualCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -27,9 +29,9 @@ export function QRScannerModal({ isOpen, onClose, onCodeResolved }) {
         await handleResolve(decodedText);
       },
       () => {},
-    ).then(() => setCameraState('scanning')).catch((cameraError) => {
+    ).then(() => setCameraState('scanning')).catch(() => {
       setCameraState('denied');
-      setError(cameraError?.message || 'Camera could not be started. Allow camera access or use image upload/manual code.');
+      setError('qrScannerModal.cameraFailed');
     });
     return () => { safeStop(); scannerRef.current = null; };
   }, [isOpen]);
@@ -43,8 +45,8 @@ export function QRScannerModal({ isOpen, onClose, onCodeResolved }) {
       const resolved = await patientApi.resolveCode(codeToTest);
       onCodeResolved(resolved);
       onClose();
-    } catch (err) {
-      setError(err.message || 'Unable to recognize this QR code. Please check the code.');
+    } catch {
+      setError('providerScanFailed');
     } finally {
       setLoading(false);
     }
@@ -61,7 +63,7 @@ export function QRScannerModal({ isOpen, onClose, onCodeResolved }) {
       await imageScanner.clear();
       await handleResolve(decoded);
     } catch {
-      setError('Could not read that QR image. Try a sharper photo or enter the code manually.');
+      setError('qrScannerModal.imageFailed');
     } finally {
       event.target.value = '';
     }
@@ -78,9 +80,9 @@ export function QRScannerModal({ isOpen, onClose, onCodeResolved }) {
       <div className="modal-content fade-in" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <div>
-            <h3 style={{ fontSize: '1.2rem', color: 'var(--navy-900)' }}>Scan QR Code</h3>
+            <h3 style={{ fontSize: '1.2rem', color: 'var(--navy-900)' }}>{t('qrScannerModal.title')}</h3>
             <p style={{ fontSize: '0.82rem', color: 'var(--slate-500)' }}>
-              Point camera at Doctor Clinic or Laboratory QR
+              {t('qrScannerModal.cameraInstructions')}
             </p>
           </div>
           <button
@@ -105,7 +107,7 @@ export function QRScannerModal({ isOpen, onClose, onCodeResolved }) {
           marginBottom: 16,
           border: '2px solid #1e293b',
            }}>
-           <div id="patient-qr-reader" aria-label="Camera QR preview" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
+           <div id="patient-qr-reader" aria-label={t('qrScannerModal.preview')} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
           {/* Animated Laser Sweep Line */}
           <div style={{
             position: 'absolute',
@@ -138,20 +140,20 @@ export function QRScannerModal({ isOpen, onClose, onCodeResolved }) {
             color: 'rgba(255, 255, 255, 0.7)',
             fontWeight: 500,
           }}>
-             {cameraState === 'scanning' ? 'Align QR code within the frame' : cameraState === 'starting' ? 'Starting camera…' : 'Use image upload or enter the code below'}
+             {cameraState === 'scanning' ? t('qrScannerModal.align') : cameraState === 'starting' ? t('qrScannerModal.starting') : t('qrScannerModal.useImage')}
           </span>
          </div>
 
          <div id="patient-qr-image-reader" style={{ display: 'none' }} />
          <label className="btn btn-secondary" style={{ width: '100%', justifyContent: 'center', marginBottom: 18, cursor: 'pointer' }}>
-           <QrCode size={16} /> Upload QR image
+           <QrCode size={16} />{' '}{t('qrScannerModal.upload')}
            <input type="file" accept="image/*" onChange={handleImageScan} style={{ display: 'none' }} />
          </label>
 
         {/* One-tap Test Presets */}
         <div style={{ marginBottom: 18 }}>
           <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--slate-500)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block', marginBottom: 8 }}>
-            Quick Demo Presets:
+            {t('qrScannerModal.demo')}
           </span>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <button
@@ -187,12 +189,12 @@ export function QRScannerModal({ isOpen, onClose, onCodeResolved }) {
         {/* Manual Fallback Input */}
         <form onSubmit={handleSubmitManual} style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 14 }}>
           <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--slate-600)', display: 'block', marginBottom: 6 }}>
-            Or enter Clinic / Lab code manually:
+            {t('qrScannerModal.manual')}
           </label>
           <div style={{ display: 'flex', gap: 8 }}>
             <input
               type="text"
-              placeholder="e.g. DOC-DEMO01 or LAB-DEMO01"
+              placeholder={t('qrScannerModal.example')}
               value={manualCode}
               onChange={(e) => setManualCode(e.target.value)}
               style={{
@@ -206,7 +208,7 @@ export function QRScannerModal({ isOpen, onClose, onCodeResolved }) {
               }}
             />
             <button type="submit" className="btn btn-primary" disabled={loading || !manualCode.trim()}>
-              {loading ? 'Resolving...' : <ArrowRight size={16} />}
+              {loading ? t('qrScannerModal.resolving') : <ArrowRight size={16} />}
             </button>
           </div>
         </form>
@@ -225,7 +227,7 @@ export function QRScannerModal({ isOpen, onClose, onCodeResolved }) {
             color: '#dc2626',
           }}>
             <AlertCircle size={16} style={{ flexShrink: 0 }} />
-            <span>{error}</span>
+            <span>{t(error)}</span>
           </div>
         )}
       </div>

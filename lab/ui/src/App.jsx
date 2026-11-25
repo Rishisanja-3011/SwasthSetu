@@ -90,6 +90,10 @@ export default function App() {
     const mappedMessage = {
       REPORT_ALREADY_UPLOADED: 'This visit already has a report. Open it to correct observations or replace the PDF.',
       REPORT_CHANGED: 'This report changed in another session. Refresh and reopen it before trying again.',
+      REPORT_RECHECK_REQUIRED: 'Replace and recheck the PDF before editing its results.',
+      OBSERVATION_UNIT_UNRECOGNIZED: 'Enter a recognized unit for this test, as shown on the source report.',
+      INVALID_REFERENCE_RANGE: 'Enter both reference limits from the source report, with the lower limit below the upper limit.',
+      INVALID_OBSERVATION_VALUE: 'Enter the numeric result shown on the source report.',
       GRANT_CHANGED: 'This visit changed. Refresh the worklist before trying again.',
       EXTRACTION_RUNTIME_UNAVAILABLE: 'The extraction service is unavailable. Your previous report is still available; retry the replacement when the service is running.',
       EXTRACTION_TIMEOUT: 'Extraction timed out. Your previous report is still available; try again.',
@@ -362,12 +366,10 @@ export default function App() {
 
         if (data.extraction_pending) {
           showNotification('Original PDF stored securely. CBC extraction is pending the configured extraction service.', 'warning');
-        } else if (data.report?.publish_blocking_reasons?.includes('PATIENT_IDENTITY_MISMATCH')) {
-          showNotification('Patient identity mismatch detected. Publication is blocked until the correct report is uploaded.', 'warning');
         } else if (data.needs_review) {
-          showNotification('Report saved in Needs Review. Correct observations, replace the PDF, or remove the report before publication.', 'warning');
+          showNotification('Report saved as a draft. See the report for the required action.', 'warning');
         } else {
-          showNotification('Report Uploaded & Extracted: CBC observations validated and ready for review.', 'teal');
+          showNotification('Ordered results extracted and ready for review.', 'teal');
         }
 
         await loadDashboard({ syncSelection: false });

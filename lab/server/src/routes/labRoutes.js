@@ -65,6 +65,7 @@ function orderSummary(order) {
 }
 
 function reportSummary(report, active = false) {
+  const showResults = report.status === 'PUBLISHED' || canReviewObservations(report);
   const source = report.extraction_source && typeof report.extraction_source === 'object'
     ? { ...report.extraction_source, path: undefined }
     : report.extraction_source;
@@ -80,9 +81,15 @@ function reportSummary(report, active = false) {
     publish_blocking_reasons: report.publish_blocking_reasons || [],
     extraction_source: source,
     extraction_coverage: report.extraction_coverage,
-    extraction_validation: report.extraction_validation,
-    extraction_patient_context: report.extraction_patient_context,
-    extraction_identity_check: report.extraction_identity_check,
+    extraction_validation: showResults ? report.extraction_validation : { status: report.extraction_validation?.status },
+    extraction_patient_context: showResults ? report.extraction_patient_context : null,
+    extraction_identity_check: showResults ? report.extraction_identity_check : {
+      status: report.extraction_identity_check?.status,
+      mismatches: (report.extraction_identity_check?.mismatches || []).map(({ field }) => ({ field })),
+    },
+    extraction_issues: report.extraction_issues ?? [{
+      code: 'REPORT_RECHECK_REQUIRED', action: 'REPLACE', message: 'Recheck this PDF to verify patient identity and the ordered test.',
+    }],
     request_source: report.request_source || (report.diagnostic_order_id ? 'DOCTOR_ORDER' : 'PATIENT_INITIATED'),
     cancellation_reason: report.cancellation_reason || null,
     cancelled_at: report.cancelled_at || null,
@@ -112,38 +119,73 @@ function extractionObservation(test, source) {
     reference_high: reference.parsed ? Number(reference.max) : null,
     flag: status,
     extraction_confidence: Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0,
-    validation_status: test.needs_review ? 'NEEDS_REVIEW' : 'OK',
+    validation_status: test.needs_review || test.validation_issues?.length || value === null ? 'NEEDS_REVIEW' : 'OK',
     review_reason: reviewReasons.length ? reviewReasons.join('; ') : null,
+    accepted_units: test.accepted_units,
   };
 }
 
-function extractionReportStatus(extraction) {
-  const validation = extraction.validation || {};
-  const tests = Array.isArray(extraction.tests) ? extraction.tests : [];
-  const coverage = extraction.coverage || {};
-  const hasReview = Boolean(extraction.review_required)
-    || tests.some((test) => test.needs_review)
-    || validation.status !== 'VALID'
-    || coverage.status !== 'COMPLETE'
-    || extraction.publish_blocking_reasons?.length > 0
-    || !tests.length;
-  return hasReview ? 'NEEDS_REVIEW' : 'PROCESSING';
-}
+const issueCodes = (issues) => [...new Set(issues.map((issue) => issue.code))];
+const canReviewObservations = (report) => Array.isArray(report.extraction_issues)
+  && report.extraction_issues.every((issue) => issue.action === 'VERIFY');
 
-function reportReviewBlockers(report, observations = []) {
-  const blockers = [];
-  const persistedBlockers = Array.isArray(report.publish_blocking_reasons)
-    ? report.publish_blocking_reasons.filter((reason) => !['OBSERVATION_REVIEW_REQUIRED', 'NO_OBSERVATIONS'].includes(reason))
-    : [];
-  blockers.push(...persistedBlockers);
-  const validationStatus = report.extraction_validation?.status || 'MISSING';
-  const coverageStatus = report.extraction_coverage?.status || 'MISSING';
-  if (validationStatus !== 'VALID') blockers.push(`EXTRACTION_VALIDATION_${validationStatus}`);
-  if (coverageStatus !== 'COMPLETE') blockers.push(`EXTRACTION_COVERAGE_${coverageStatus}`);
-  if (report.extraction_coverage?.duplicate_markers?.length) blockers.push('DUPLICATE_MARKERS');
-  if (!observations.length) blockers.push('NO_OBSERVATIONS');
-  if (observations.some((item) => item.validation_status === 'NEEDS_REVIEW')) blockers.push('OBSERVATION_REVIEW_REQUIRED');
-  return blockers;
+function reportIssues(extraction, identity, orderType, observations) {
+  const issues = [];
+  const add = (code, message, action = 'REPLACE', test) => issues.push({ code, message, action, test });
+  if (extraction.failure) {
+    const messages = {
+      EXTRACTION_RUNTIME_UNAVAILABLE: 'The extraction service is unavailable. Retry this PDF when the service is available.',
+      EXTRACTION_TIMEOUT: 'Extraction timed out. Retry this PDF or upload a clearer copy.',
+      REPORT_EXTRACTION_FAILED: 'The PDF could not be read. Upload an accessible, readable PDF.',
+    };
+    add(extraction.failure, messages[extraction.failure]);
+    return issues;
+  }
+  const order = extraction.order_check;
+  if (order?.status === 'UNREADABLE') {
+    add('REPORT_UNREADABLE', 'No readable text was found. Upload a clearer scan or the original digital PDF.');
+    return issues;
+  }
+  for (const mismatch of identity.mismatches) {
+    const label = { name: 'name', patient_identifier: 'ID', age: 'age', gender: 'sex' }[mismatch.field];
+    add('PATIENT_IDENTITY_MISMATCH', `Patient ${label} on the PDF does not match this visit.`);
+  }
+  if (identity.status === 'NOT_VERIFIED') {
+    add('PATIENT_IDENTITY_UNVERIFIED', 'The patient name could not be verified. Upload a PDF with the patient’s name visible.');
+  }
+  if (!order || order.status === 'UNSUPPORTED_ORDER') {
+    add('ORDER_VALIDATION_UNAVAILABLE', `Automatic validation is unavailable for ${orderType}. Check the order with the requester before proceeding.`);
+  } else if (order.status === 'INCOMPLETE') {
+    const missing = order.missing_markers.map((marker) => marker === 'platelets' ? 'platelet count' : marker);
+    add('ORDERED_RESULTS_MISSING', `Required results could not be found for ${orderType}: ${missing.join(', ')}.`);
+  }
+  if (order?.duplicate_markers?.length) {
+    add('DUPLICATE_RESULTS', `The PDF has repeated results for: ${order.duplicate_markers.join(', ')}.`);
+  }
+  if (issues.length) return issues;
+
+  const validation = extraction.validation || {};
+  for (const issue of validation.issues || []) {
+    if (issue.type === 'USER_INPUT_REQUIRED') {
+      add('REPORT_PATIENT_FIELD_REQUIRED', issue.field === 'age'
+        ? 'Patient age is missing or unreadable in the PDF.'
+        : 'Patient sex is missing or unreadable in the PDF.');
+    }
+  }
+  if (!observations.length || (validation.status !== 'VALID' && !validation.issues?.length)) {
+    add('REPORT_VALIDATION_INCOMPLETE', 'The ordered results could not be validated. Upload a complete, readable PDF.');
+  }
+  if (issues.length) return issues;
+  for (const observation of observations.filter((item) => item.validation_status === 'NEEDS_REVIEW')) {
+    const test = observation.test_name_normalized;
+    const details = (validation.issues || []).filter((issue) => issue.test === test);
+    if (details.length) {
+      for (const detail of details) add('OBSERVATION_REVIEW_REQUIRED', detail.message, 'VERIFY', test);
+    } else {
+      add('OBSERVATION_REVIEW_REQUIRED', `${observation.test_name_original}: verify the extracted result against the source.`, 'VERIFY', test);
+    }
+  }
+  return issues;
 }
 
 function audit(req, report, action, details = {}) {
@@ -167,14 +209,15 @@ async function activeReport(req, reportId, session = null) {
     patient_id: report.patient_id,
     status: 'ACTIVE',
     published_report_id: null,
-  }).populate('patient_id').session(session);
+  }).populate('patient_id').populate('diagnostic_order_id').session(session);
   if (!grant) fail(403, 'BOUNDED_ACCESS_EXPIRED');
   if (grant.report_id && String(grant.report_id) !== String(report._id)) fail(409, 'REPORT_GRANT_MISMATCH');
   return { report, grant };
 }
 
 function grantTestType(grant) {
-  return grant.diagnostic_order_id?.test_type || grant.requested_test_type || null;
+  const type = grant.diagnostic_order_id?.test_type || grant.requested_test_type;
+  return type?.trim().toUpperCase() || null;
 }
 
 function grantRequestKey(grant) {
@@ -225,13 +268,14 @@ async function archiveReport(req, report, action, session) {
   return revision;
 }
 
-async function prepareReportUpload(req, reportId, retainFailure = false, expectedPatient = null) {
+async function prepareReportUpload(req, reportId, retainFailure, grant) {
+  const orderType = grantTestType(grant) || 'CBC';
   let original;
   try { original = decodeOriginalPdf(req.body); } catch (error) { fail(400, error.message); }
   const metadata = await storeOriginalPdf(reportId, original);
   let extraction;
   try {
-    extraction = await extractionRunner.runExtraction(originalFilePath(metadata));
+    extraction = await extractionRunner.runExtraction(originalFilePath(metadata), orderType);
     if (!extraction || typeof extraction !== 'object' || Array.isArray(extraction)) throw new Error('INVALID_EXTRACTION');
   } catch (error) {
     const code = ['EXTRACTION_RUNTIME_UNAVAILABLE', 'EXTRACTION_TIMEOUT'].includes(error.code)
@@ -240,40 +284,29 @@ async function prepareReportUpload(req, reportId, retainFailure = false, expecte
       await removeOriginalPdf(metadata);
       fail(code === 'EXTRACTION_RUNTIME_UNAVAILABLE' ? 503 : code === 'EXTRACTION_TIMEOUT' ? 504 : 422, code);
     }
-    extraction = {
-      tests: [], validation: { status: 'ERROR' }, coverage: { status: 'INCOMPLETE' },
-      review_required: true, publish_blocking_reasons: [code],
-    };
+    extraction = { failure: code, validation: { status: 'ERROR' } };
   }
   const tests = Array.isArray(extraction.tests) ? extraction.tests : [];
   const observations = tests.filter((test) => test && test.canonical_name)
     .map((test) => extractionObservation(test, extraction.source));
-  const identityCheck = reportIdentityCheck(extraction.patient, expectedPatient);
-  const extractionBlockers = Array.isArray(extraction.publish_blocking_reasons)
-    ? extraction.publish_blocking_reasons
-    : [];
-  const publishBlockingReasons = [...new Set([
-    ...extractionBlockers,
-    ...(identityCheck.mismatches.length ? ['PATIENT_IDENTITY_MISMATCH'] : []),
-  ])];
-  const statusExtraction = { ...extraction, publish_blocking_reasons: publishBlockingReasons };
-  const status = observations.length && observations.length === tests.length
-    ? extractionReportStatus(statusExtraction)
-    : 'NEEDS_REVIEW';
+  const identityCheck = reportIdentityCheck(extraction.patient, grant.patient_id);
+  const issues = reportIssues(extraction, identityCheck, orderType, observations);
+  const status = issues.length ? 'NEEDS_REVIEW' : 'PROCESSING';
   return {
-    metadata, observations,
+    metadata, observations: issues.some((issue) => issue.action !== 'VERIFY') ? [] : observations,
     fields: {
-      status, report_hash: original.sha256, original_file_name: original.filename,
+      status, test_type: orderType, report_hash: original.sha256, original_file_name: original.filename,
       report_source_type: 'LAB_UPLOADED_ORIGINAL', raw_text_content: extraction.raw_text || '',
       extraction_source: extraction.source || null, extraction_patient_context: extraction.patient || null,
       extraction_identity_check: identityCheck,
-      extraction_coverage: extraction.coverage || null, extraction_validation: extraction.validation || null,
+      extraction_coverage: extraction.order_check || null, extraction_validation: extraction.validation || null,
+      extraction_issues: issues,
       extraction_warnings: [
         ...(Array.isArray(extraction.source?.warnings) ? extraction.source.warnings : []),
         ...(Array.isArray(extraction.validation?.issues) ? extraction.validation.issues.map((issue) => issue.message).filter(Boolean) : []),
         ...(identityCheck.mismatches.length ? ['Report patient identity does not match the active visit.'] : []),
       ],
-      publish_blocking_reasons: publishBlockingReasons,
+      publish_blocking_reasons: issueCodes(issues),
       extraction_review_required: status === 'NEEDS_REVIEW', extraction_completed_at: new Date(),
     },
   };
@@ -283,7 +316,7 @@ function normalizedIdentityText(value) {
   return String(value || '')
     .normalize('NFKC')
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
     .trim()
     .replace(/\s+/g, ' ');
 }
@@ -301,12 +334,10 @@ function reportIdentityCheck(extractedPatient, expectedPatient) {
   const extracted = extractedPatient && typeof extractedPatient === 'object' ? extractedPatient : {};
   const expected = expectedPatient && typeof expectedPatient === 'object' ? expectedPatient : {};
   const mismatches = [];
-  let comparedFields = 0;
 
   const compare = (field, observed, expectedValue, normalize) => {
     if (observed === null || observed === undefined || observed === ''
       || expectedValue === null || expectedValue === undefined || expectedValue === '') return;
-    comparedFields += 1;
     if (normalize(observed) !== normalize(expectedValue)) {
       const mismatch = { field, observed: String(observed) };
       // The platform Patient ID is not one of the four identity fields shared
@@ -330,7 +361,8 @@ function reportIdentityCheck(extractedPatient, expectedPatient) {
   compare('age', extractedAge, expected.age, (value) => String(Number(value)));
 
   return {
-    status: mismatches.length ? 'MISMATCH' : comparedFields ? 'MATCHED' : 'NOT_REPORTED',
+    status: mismatches.length ? 'MISMATCH' : normalizedIdentityText(extracted.name) && normalizedIdentityText(expected.name)
+      ? 'MATCHED' : 'NOT_VERIFIED',
     mismatches,
   };
 }
@@ -496,7 +528,7 @@ router.post(['/upload-report', '/generate-report'], enforceActiveLabGrant, handl
   if (grant.diagnostic_order_id && (String(grant.diagnostic_order_id.patient_id) !== String(grant.patient_id._id)
     || grant.diagnostic_order_id.status !== 'ORDERED')) fail(409, 'INVALID_DIAGNOSTIC_ORDER');
   const reportId = new mongoose.Types.ObjectId();
-  const { metadata, observations, fields } = await prepareReportUpload(req, reportId, true, grant.patient_id);
+  const { metadata, observations, fields } = await prepareReportUpload(req, reportId, true, grant);
   let report;
   let persistedObservations = [];
   try {
@@ -511,7 +543,7 @@ router.post(['/upload-report', '/generate-report'], enforceActiveLabGrant, handl
         _id: reportId, patient_id: grant.patient_id._id, laboratory_id: req.laboratory._id,
          lab_access_grant_id: grant._id, diagnostic_order_id: grant.diagnostic_order_id?._id || null,
           request_source: grant.request_source || (grant.diagnostic_order_id ? 'DOCTOR_ORDER' : 'PATIENT_INITIATED'),
-          ...fields, test_type: grant.diagnostic_order_id?.test_type || grant.requested_test_type,
+          ...fields,
        }], { session });
         await ReportFile.create([metadata], { session });
         if (observations.length) {
@@ -541,9 +573,9 @@ router.post(['/upload-report', '/generate-report'], enforceActiveLabGrant, handl
     needs_review: fields.status === 'NEEDS_REVIEW',
     extraction: {
       source: { ...fields.extraction_source, path: undefined },
-      patient: fields.extraction_patient_context,
+      patient: canReviewObservations(report) ? fields.extraction_patient_context : null,
       coverage: fields.extraction_coverage,
-      validation: fields.extraction_validation,
+      validation: canReviewObservations(report) ? fields.extraction_validation : { status: fields.extraction_validation?.status },
       review_required: fields.extraction_review_required,
       publish_blocking_reasons: fields.publish_blocking_reasons,
     },
@@ -553,7 +585,7 @@ router.post(['/upload-report', '/generate-report'], enforceActiveLabGrant, handl
 router.post('/report/:reportId/replace', handle(async (req, res) => {
   const initial = await activeReport(req, req.params.reportId);
   checkRevision(req, initial.report);
-  const { metadata, observations, fields } = await prepareReportUpload(req, initial.report._id, false, initial.grant.patient_id);
+  const { metadata, observations, fields } = await prepareReportUpload(req, initial.report._id, false, initial.grant);
   let updatedReport;
   let persistedObservations = [];
   try {
@@ -601,17 +633,19 @@ router.delete('/report/:reportId', handle(async (req, res) => {
 
 router.get('/report/:reportId', handle(async (req, res) => {
   const { report } = await activeReport(req, req.params.reportId);
-  const observations = await LabObservation.find({ report_id: report._id });
+  const observations = canReviewObservations(report) ? await LabObservation.find({ report_id: report._id }) : [];
   res.json({ success: true, report: reportSummary(report, true), observations });
 }));
 
 router.get('/report/:reportId/raw', handle(async (req, res) => {
   const { report } = await activeReport(req, req.params.reportId);
+  if (!canReviewObservations(report)) fail(409, 'REPORT_RECHECK_REQUIRED');
   res.json({ success: true, ...reportSummary(report, true), raw_text_content: report.raw_text_content });
 }));
 
 router.get('/report/:reportId/original', handle(async (req, res) => {
   const { report } = await activeReport(req, req.params.reportId);
+  if (!canReviewObservations(report)) fail(409, 'REPORT_RECHECK_REQUIRED');
   const file = await ReportFile.findOne({ report_id: report._id });
   if (!file) fail(404, 'ORIGINAL_REPORT_FILE_NOT_FOUND');
   downloadOriginalPdf(res, file);
@@ -629,6 +663,7 @@ router.put('/observation/:observationId', handle(async (req, res) => {
   await mongoose.connection.transaction(async (session) => {
     const { report } = await activeReport(req, found.report_id, session);
     if (!['PROCESSING', 'NEEDS_REVIEW'].includes(report.status)) fail(409, 'EXTRACTION_PENDING');
+    if (!canReviewObservations(report)) fail(409, 'REPORT_RECHECK_REQUIRED');
     observation = await LabObservation.findById(found._id).session(session);
     if (!observation) fail(409, 'REPORT_CHANGED');
     for (const field of ['value', 'reference_low', 'reference_high']) {
@@ -642,23 +677,30 @@ router.put('/observation/:observationId', handle(async (req, res) => {
       if (typeof req.body.unit !== 'string' || !req.body.unit.trim()) fail(400, 'OBSERVATION_UNIT_REQUIRED');
       observation.unit = req.body.unit.trim();
     }
-    if (observation.reference_low !== null && observation.reference_high !== null && observation.reference_low > observation.reference_high) fail(400, 'INVALID_REFERENCE_RANGE');
+    if (!Number.isFinite(observation.value)) fail(400, 'INVALID_OBSERVATION_VALUE');
+    if (!Number.isFinite(observation.reference_low) || !Number.isFinite(observation.reference_high)
+      || observation.reference_low >= observation.reference_high) fail(400, 'INVALID_REFERENCE_RANGE');
     if (!observation.unit) fail(400, 'OBSERVATION_UNIT_REQUIRED');
-    // Missing ranges stay null; confirmation never fabricates reference values.
-    observation.flag = observation.reference_low === null || observation.reference_high === null ? null
-      : observation.value < observation.reference_low ? 'LOW' : observation.value > observation.reference_high ? 'HIGH' : 'NORMAL';
+    const normalizeUnit = (unit) => unit.toLowerCase().replace(/[µμ]/g, 'u').replace(/\s+/g, '');
+    if (observation.accepted_units?.length
+      && !observation.accepted_units.some((unit) => normalizeUnit(unit) === normalizeUnit(observation.unit))) {
+      fail(400, 'OBSERVATION_UNIT_UNRECOGNIZED');
+    }
+    observation.flag = observation.value < observation.reference_low ? 'LOW' : observation.value > observation.reference_high ? 'HIGH' : 'NORMAL';
     observation.manually_edited = true;
     observation.validation_status = 'OK';
     observation.review_reason = null;
     await observation.save({ session });
     unresolvedCount = await LabObservation.countDocuments({ report_id: report._id, validation_status: { $ne: 'OK' } }).session(session);
-    const remainingObservations = await LabObservation.find({
-      report_id: report._id,
-    }).session(session);
-    const remainingBlockers = reportReviewBlockers(report, remainingObservations);
-    report.status = remainingBlockers.length ? 'NEEDS_REVIEW' : 'PROCESSING';
-    report.extraction_review_required = remainingBlockers.length > 0;
-    report.publish_blocking_reasons = remainingBlockers;
+    report.extraction_issues = report.extraction_issues.filter((issue) => issue.test !== observation.test_name_normalized);
+    report.status = unresolvedCount ? 'NEEDS_REVIEW' : 'PROCESSING';
+    report.extraction_review_required = unresolvedCount > 0;
+    report.publish_blocking_reasons = issueCodes(report.extraction_issues);
+    report.extraction_validation = {
+      ...report.extraction_validation,
+      status: unresolvedCount ? 'PARTIAL' : 'VALID',
+      issues: report.extraction_validation?.issues?.filter((issue) => issue.test !== observation.test_name_normalized) || [],
+    };
     report.workflow_revision += 1;
     await report.save({ session });
     reportStatus = report.status;
@@ -685,7 +727,9 @@ router.post('/report/:reportId/publish', handle(async (req, res) => {
     if (req.body.workflow_revision !== undefined) checkRevision(req, report);
     if (req.body.grant_id && String(req.body.grant_id) !== String(grant._id)) fail(403, 'REPORT_GRANT_MISMATCH');
     if (!['PROCESSING', 'NEEDS_REVIEW'].includes(report.status)) fail(409, 'EXTRACTION_PENDING');
-    if (report.extraction_review_required || report.publish_blocking_reasons?.length
+    if (!canReviewObservations(report) || report.extraction_review_required || report.publish_blocking_reasons?.length
+      || report.test_type !== (grantTestType(grant) || 'CBC')
+      || reportIdentityCheck(report.extraction_patient_context, grant.patient_id).status !== 'MATCHED'
       || report.extraction_validation?.status !== 'VALID'
       || report.extraction_coverage?.status !== 'COMPLETE') {
       fail(409, 'EXTRACTION_REVIEW_REQUIRED');

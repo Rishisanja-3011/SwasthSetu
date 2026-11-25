@@ -35,6 +35,7 @@ the entry with the most complete data (value + unit + ref) wins.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from typing import List, Optional
 
 from extraction.swasthsetu_pipeline.test_registry import get_canonical_name
@@ -81,7 +82,7 @@ _UNIT_RE = re.compile(
 # Generic row parsing keeps unfamiliar analyser labels as reviewable
 # observations instead of silently dropping them when they are absent from
 # the alias registry.
-_GENERIC_NUMBER_RE = re.compile(r"(?<![A-Za-z])[-+]?\d+(?:,\d{3})*(?:\.\d+)?")
+_GENERIC_NUMBER_RE = re.compile(r"(?<![\w.,])[-+]?\d+(?:,\d{3})*(?:\.\d+)?(?![\w.,])")
 _GENERIC_METADATA_RE = re.compile(
     r"^(?:patient|name|age|gender|sex|dob|date|time|sample|accession|barcode|"
     r"identifier|report|laboratory|lab|doctor|physician|consultant|result|"
@@ -224,6 +225,8 @@ def _generic_row(line: str) -> Optional[dict]:
     )
     unit = unit_text.strip(" \t:|,;[]()") or None
 
+    if not get_canonical_name(raw_name) and not (unit and _is_unit(unit)):
+        return None
     return {
         "raw_name": re.sub(r"\s+", " ", raw_name).strip(" :|\t-"),
         "canonical_name": canonical,
@@ -231,6 +234,19 @@ def _generic_row(line: str) -> Optional[dict]:
         "unit": unit,
         "reference_raw": reference_raw,
     }
+
+
+def _result_lines(lines: List[str]) -> List[str]:
+    result = []
+    in_notes = False
+    for line in lines:
+        if re.match(r"^\s*(?:(?:reviewer\s+)?appendix\b|(?:notes?|comments?|interpretation|remarks?)(?:\s*:|\s*$|\s*[-–—]))", line, re.I):
+            in_notes = True
+        elif re.match(r"^\s*(?:test|analyte|parameter)\b.*\b(?:result|value)\b", line, re.I):
+            in_notes = False
+        if not in_notes:
+            result.append(line)
+    return result
 
 
 def _pass4_generic(lines: List[str]) -> List[dict]:
@@ -269,7 +285,7 @@ def _pass4_generic(lines: List[str]) -> List[dict]:
                 continue
             if unit is None and len(candidate) <= 24 and _is_unit(candidate.replace(' ', '')):
                 unit = candidate.replace(' ', '')
-        if value is not None or reference_raw is not None:
+        if value is not None and unit and reference_raw:
             results.append({
                 "raw_name": raw_name,
                 "canonical_name": canonical,
@@ -500,7 +516,7 @@ def _pass3_colon_value(lines: List[str]) -> List[dict]:
 # PUBLIC API
 # ---------------------------------------------------------------------------
 
-def parse_cbc(cleaned_text: str) -> List[dict]:
+def parse_cbc(cleaned_text: str, duplicate_markers: Optional[set[str]] = None) -> List[dict]:
     """
     Parse blood test results from cleaned PDF text.
 
@@ -522,13 +538,20 @@ def parse_cbc(cleaned_text: str) -> List[dict]:
     if not cleaned_text:
         return []
 
-    lines = cleaned_text.splitlines()
+    lines = _result_lines(cleaned_text.splitlines())
 
     # Run all three passes
     p1 = _pass1_inline(lines)
     p2 = _pass2_block(lines)
     p3 = _pass3_colon_value(lines)
     p4 = _pass4_generic(lines)
+
+    if duplicate_markers is not None:
+        # A row can be found by several passes. Only count separate hits
+        # within a pass, and require usable values for both rows.
+        for results in (p1, p2, p3, p4):
+            counts = Counter(record["canonical_name"] for record in results if record["value"] is not None)
+            duplicate_markers.update(name for name, count in counts.items() if count > 1)
 
     # Merge: per canonical name keep the record with highest completeness.
     # Ties: first occurrence wins (p1 inline is most reliable, checked last

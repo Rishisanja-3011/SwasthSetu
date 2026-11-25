@@ -91,11 +91,11 @@ async function setup(t, { intake = draft(), visitType = 'NEW', provider } = {}) 
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
-  state.request = (action, body, { role = 'PATIENT', auth = true, raw, contentType } = {}) => new Promise((resolve, reject) => {
+  state.request = (action, body, { role = 'PATIENT', auth = true, raw, contentType, path } = {}) => new Promise((resolve, reject) => {
     const payload = raw || (body === undefined ? '' : JSON.stringify(body));
     const headers = { 'content-type': contentType || 'application/json', 'content-length': Buffer.byteLength(payload) };
     if (auth) headers.authorization = `Bearer ${issueToken({ subject: userId, role })}`;
-    const req = http.request({ host: '127.0.0.1', port: server.address().port, method: 'POST', path: `/api/patient/encounters/${encounterId}/intake/${action}`, headers }, (res) => {
+    const req = http.request({ host: '127.0.0.1', port: server.address().port, method: 'POST', path: path || `/api/patient/encounters/${encounterId}/intake/${action}`, headers }, (res) => {
       let result = '';
       res.setEncoding('utf8');
       res.on('data', (chunk) => { result += chunk; });
@@ -131,6 +131,30 @@ test('text preparation stays a draft, and confirmation without edits preserves i
   assert.equal(state.encounter.queue_status, 'WAITING');
   assert.equal(confirmed.body.encounter.queue_status, 'WAITING');
   assert.equal(confirmed.body.encounter.lifecycle_state, 'WAITING');
+});
+
+test('intake translation uses only terms from the owned draft and preserves the clinical record', async (t) => {
+  const state = await setup(t, {
+    provider: async (_endpoint, request) => {
+      const { contents } = JSON.parse(request.body);
+      assert.deepEqual(JSON.parse(contents[0].parts[0].text), { language: 'hi', terms: ['fever'] });
+      return {
+        ok: true,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ text: JSON.stringify({ translations: ['बुखार'] }) }] } }],
+        }),
+      };
+    },
+  });
+  const body = { language: 'hi', terms: ['fever'] };
+  const before = structuredClone(state.intake);
+  assert.equal((await state.request('translations', body, { auth: false })).status, 401);
+  assert.equal((await state.request('translations', { ...body, terms: ['cough'] })).status, 409);
+  assert.equal(state.fetch.mock.callCount(), 0);
+  const response = await state.request('translations', body);
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body.translations, ['बुखार']);
+  assert.deepEqual(state.intake, before);
 });
 
 test('confirmation rejects malformed structure and input-mode relabeling', async (t) => {
@@ -255,4 +279,64 @@ test('multipart voice reaches the server transcription adapter then saves a revi
   assert.equal(result.body.intake.patient_confirmed, false);
   assert.equal(state.encounter.queue_status, 'INTAKE_PENDING');
   assert.equal(calls, 2);
+});
+
+test('Azure token exchange requires patient authentication and does not return the resource key', async (t) => {
+  const previousKey = process.env.AZURE_SPEECH_KEY;
+  const previousRegion = process.env.AZURE_SPEECH_REGION;
+  process.env.AZURE_SPEECH_KEY = 'unit-test-resource-key';
+  process.env.AZURE_SPEECH_REGION = 'centralindia';
+  t.after(() => {
+    if (previousKey === undefined) delete process.env.AZURE_SPEECH_KEY;
+    else process.env.AZURE_SPEECH_KEY = previousKey;
+    if (previousRegion === undefined) delete process.env.AZURE_SPEECH_REGION;
+    else process.env.AZURE_SPEECH_REGION = previousRegion;
+  });
+  const state = await setup(t, {
+    provider: async (url, options) => {
+      assert.equal(url, 'https://centralindia.api.cognitive.microsoft.com/sts/v1.0/issueToken');
+      assert.equal(options.headers['Ocp-Apim-Subscription-Key'], 'unit-test-resource-key');
+      return new Response('mock-short-lived-token');
+    },
+  });
+  const path = '/api/patient/speech/azure-token';
+  assert.equal((await state.request(null, {}, { path, auth: false })).status, 401);
+  assert.equal((await state.request(null, {}, { path, role: 'DOCTOR' })).status, 403);
+  assert.equal(state.fetch.mock.callCount(), 0);
+  const result = await state.request(null, {}, { path });
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body, {
+    success: true,
+    token: 'mock-short-lived-token',
+    endpoint: 'wss://centralindia.stt.speech.microsoft.com/speech/universal/v2',
+  });
+  state.fetch.mock.mockImplementationOnce(async () => { throw new TypeError('Synthetic connection reset'); }, 1);
+  assert.equal((await state.request(null, {}, { path })).status, 200);
+  assert.equal(state.fetch.mock.callCount(), 3);
+  state.fetch.mock.mockImplementation(async () => new Response(null, { status: 401 }));
+  assert.equal((await state.request(null, {}, { path })).body.error, 'AZURE_SPEECH_UNAVAILABLE');
+  assert.equal(state.fetch.mock.callCount(), 4);
+  delete process.env.AZURE_SPEECH_KEY;
+  assert.equal((await state.request(null, {}, { path })).body.error, 'AZURE_SPEECH_NOT_CONFIGURED');
+  assert.equal(state.fetch.mock.callCount(), 4);
+});
+
+test('automatic voice accepts a final Azure transcript as a reviewable draft without inventing a selected language', async (t) => {
+  const state = await setup(t, { intake: null });
+  const text = 'मला दोन दिवसांपासून ताप आहे.';
+  const body = { language: 'auto', detected_language: 'mr-IN', browser_transcript: text };
+  assert.equal((await state.request('process-voice', { ...body, transcript_reliable: false })).status, 400);
+  const result = await state.request('process-voice', { ...body, transcript_reliable: true });
+  assert.equal(result.status, 201);
+  const { intake } = result.body;
+  assert.equal(intake.transcript, text);
+  assert.equal(intake.input_mode, 'VOICE');
+  assert.equal(intake.transcription_source, 'AZURE_SPEECH_CLIENT');
+  assert.equal(new models.SymptomIntake(intake).validateSync(), undefined);
+  assert.equal(intake.structured_data.selected_language, '');
+  assert.equal(intake.detected_language, 'mr');
+  assert.equal(intake.structured_data.language_match, null);
+  assert.equal(intake.patient_confirmed, false);
+  assert.equal(state.encounter.queue_status, 'INTAKE_PENDING');
+  assert.equal(state.fetch.mock.callCount(), 0);
 });

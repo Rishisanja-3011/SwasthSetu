@@ -1,9 +1,11 @@
+import { useTranslation } from 'react-i18next';
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Stethoscope, CheckCircle2, RefreshCw, Building2, MapPin, Award } from 'lucide-react';
 import { patientApi } from '../services/patientApi';
 
 export function DoctorConfirmScreen() {
+  const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -26,9 +28,9 @@ export function DoctorConfirmScreen() {
   if (!doctor) {
     return (
       <div className="v-card" style={{ maxWidth: 520, margin: '70px auto', padding: 28, textAlign: 'center' }}>
-        <h2 style={{ color: 'var(--navy-900)', marginBottom: 8 }}>Doctor QR session expired</h2>
-        <p style={{ color: 'var(--slate-600)', marginBottom: 18 }}>The doctor details are still loading. If this page remains here, scan the doctor QR again or return to the patient homepage.</p>
-        <button type="button" className="btn btn-primary" onClick={() => navigate('/')}>Return to patient home</button>
+        <h2 style={{ color: 'var(--navy-900)', marginBottom: 8 }}>{t('doctorConfirmScreen.expired')}</h2>
+        <p style={{ color: 'var(--slate-600)', marginBottom: 18 }}>{t('doctorConfirmScreen.retryScan')}</p>
+        <button type="button" className="btn btn-primary" onClick={() => navigate('/')}>{t('doctorConfirmScreen.returnHome')}</button>
       </div>
     );
   }
@@ -56,13 +58,13 @@ export function DoctorConfirmScreen() {
           display: 'inline-block',
           marginBottom: 12,
         }}>
-          QR Code Verified • {doctor.qr_code_id}
+          {t('doctorConfirmScreen.qrVerified')}{' '}{doctor.qr_code_id}
         </span>
         <h2 style={{ fontSize: '1.45rem', color: 'var(--navy-900)', marginBottom: 6 }}>
-          Confirm Your Doctor
+          {t('doctorConfirmScreen.title')}
         </h2>
         <p style={{ fontSize: '0.88rem', color: 'var(--slate-600)' }}>
-          Please confirm that you are visiting the correct physician before proceeding.
+          {t('doctorConfirmScreen.description')}
         </p>
       </div>
 
@@ -117,7 +119,7 @@ export function DoctorConfirmScreen() {
               padding: '2px 8px',
               borderRadius: 4,
             }}>
-              CODE: {doctor.qr_code_id} • {doctor.room_number || 'Consultation Room'}
+              {t('doctorConfirmScreen.code')}{' '}{doctor.qr_code_id} • {doctor.room_number || t('doctorConfirmScreen.room')}
             </div>
           </div>
         </div>
@@ -125,13 +127,13 @@ export function DoctorConfirmScreen() {
         <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.86rem', color: 'var(--slate-700)', marginBottom: 8 }}>
             <Building2 size={16} color="var(--slate-500)" />
-            <span>Clinic: <strong>{doctor.clinic_name}</strong></span>
+            <span>{t('doctorConfirmScreen.clinic')}{' '}<strong>{doctor.clinic_name}</strong></span>
           </div>
 
           {doctor.languages && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.84rem', color: 'var(--slate-600)' }}>
               <Award size={16} color="var(--slate-500)" />
-              <span>Languages: {doctor.languages.join(', ')}</span>
+              <span>{t('doctorConfirmScreen.languages')}{' '}{doctor.languages.join(', ')}</span>
             </div>
           )}
         </div>
@@ -144,7 +146,7 @@ export function DoctorConfirmScreen() {
           onClick={handleConfirm}
         >
           <CheckCircle2 size={20} />
-          Confirm Doctor & Continue
+          {t('doctorConfirmScreen.confirm')}
         </button>
 
         <button
@@ -152,7 +154,7 @@ export function DoctorConfirmScreen() {
           onClick={handleScanAgain}
         >
           <RefreshCw size={16} />
-          Scan Again / Wrong Doctor
+          {t('doctorConfirmScreen.scanAgain')}
         </button>
       </div>
     </div>

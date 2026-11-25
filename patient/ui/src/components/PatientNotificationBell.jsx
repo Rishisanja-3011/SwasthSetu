@@ -1,9 +1,18 @@
+import { useTranslation } from 'react-i18next';
 import React, { useEffect, useRef, useState } from 'react';
 import { Bell, CheckCheck, FlaskConical } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { patientLocale } from '../utils/patientLabels';
 import { patientApi } from '../services/patientApi';
 
+const notificationCopy = {
+  DIAGNOSTIC_ORDER_CREATED: ['orderTitle', 'orderBody'],
+  REPORT_REQUEST_CANCELLED: ['cancelTitle', 'cancelBody'],
+  REPORT_PUBLISHED: ['publishedTitle', 'publishedBody'],
+};
+
 export function PatientNotificationBell() {
+  const { t, i18n } = useTranslation();
   const [notifications, setNotifications] = useState([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -52,14 +61,19 @@ export function PatientNotificationBell() {
   };
 
   return <div ref={wrapperRef} className="patient-notification-wrap">
-    <button type="button" className="patient-notification-button" onClick={() => setOpen((value) => !value)} aria-label={`${unread} unread notifications`} aria-expanded={open}>
+    <button type="button" className="patient-notification-button" onClick={() => setOpen((value) => !value)} aria-label={t('patientNotificationBell.unread', { count: unread })} aria-expanded={open}>
       <Bell size={19} />{unread > 0 && <span className="patient-notification-count">{unread > 9 ? '9+' : unread}</span>}
     </button>
     {open && <div className="patient-notification-panel">
-      <div className="patient-notification-heading"><strong>Notifications</strong>{unread > 0 && <button type="button" onClick={markAll} disabled={loading}><CheckCheck size={14} /> Mark all read</button>}</div>
-      {notifications.length === 0 ? <p className="patient-notification-empty">No notifications yet.</p> : notifications.map((item) => <button key={item._id} type="button" className={`patient-notification-item ${item.read ? '' : 'unread'}`} onClick={() => markRead(item)}>
-        <span className="patient-notification-icon"><FlaskConical size={16} /></span><span><strong>{item.title}</strong><small>{item.message}</small><time>{new Date(item.created_at).toLocaleString()}</time></span>
-      </button>)}
+      <div className="patient-notification-heading"><strong>{t('patientNotificationBell.title')}</strong>{unread > 0 && <button type="button" onClick={markAll} disabled={loading}><CheckCheck size={14} />{' '}{t('patientNotificationBell.markRead')}</button>}</div>
+      {notifications.length === 0 ? <p className="patient-notification-empty">{t('patientNotificationBell.empty')}</p> : notifications.map((item) => {
+        const localized = i18n.resolvedLanguage !== 'en' && notificationCopy[item.type];
+        const title = localized ? t('patientNotificationBell.' + localized[0]) : item.title;
+        const message = localized ? t('patientNotificationBell.' + localized[1]) : item.message;
+        return <button key={item._id} type="button" className={`patient-notification-item ${item.read ? '' : 'unread'}`} onClick={() => markRead(item)}>
+        <span className="patient-notification-icon"><FlaskConical size={16} /></span><span><strong>{title}</strong><small>{message}</small><time>{new Date(item.created_at).toLocaleString(patientLocale())}</time></span>
+      </button>;
+      })}
     </div>}
   </div>;
 }

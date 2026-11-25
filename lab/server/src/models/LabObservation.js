@@ -50,6 +50,10 @@ const labObservationSchema = new mongoose.Schema({
     type: String,
     default: null,
   },
+  accepted_units: {
+    type: [String],
+    default: undefined,
+  },
   manually_edited: {
     type: Boolean,
     default: false,

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AlertCircle, LoaderCircle } from 'lucide-react';
@@ -6,6 +7,7 @@ import { patientApi } from '../services/patientApi';
 import { LabPermissionModal } from '../components/LabPermissionModal';
 
 export function ProviderScanScreen() {
+  const { t } = useTranslation();
   const { providerCode } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -34,8 +36,8 @@ export function ProviderScanScreen() {
           sessionStorage.setItem('swasthsetu_pending_scan_provider', JSON.stringify(resolved));
         }
       })
-      .catch((lookupError) => {
-        if (!cancelled) setError(lookupError.message);
+      .catch(() => {
+        if (!cancelled) setError('providerScanFailed');
       });
     return () => { cancelled = true; };
   }, [authLoading, isAuthenticated, navigate, location.pathname, providerCode]);
@@ -50,15 +52,15 @@ export function ProviderScanScreen() {
     return (
       <div className="v-card" style={{ maxWidth: 500, margin: '50px auto', padding: 24, textAlign: 'center' }}>
         <AlertCircle size={38} color="#dc2626" style={{ marginBottom: 10 }} />
-        <h3>Provider QR not recognized</h3>
-        <p style={{ color: 'var(--slate-600)', fontSize: '0.86rem' }}>{error}</p>
-        <button className="btn btn-primary" onClick={() => navigate('/')}>Return home</button>
+        <h3>{t('qrError')}</h3>
+        <p style={{ color: 'var(--slate-600)', fontSize: '0.86rem' }}>{t(error)}</p>
+        <button className="btn btn-primary" onClick={() => navigate('/')}>{t('returnHome')}</button>
       </div>
     );
   }
 
   if (!provider || !patient) {
-    return <div style={{ textAlign: 'center', padding: 70, color: 'var(--slate-500)' }}><LoaderCircle size={26} className="spin" /> <p>Validating provider QR...</p></div>;
+    return <div style={{ textAlign: 'center', padding: 70, color: 'var(--slate-500)' }}><LoaderCircle size={26} className="spin" /> <p>{t('qrWait')}</p></div>;
   }
 
   if (provider.type === 'DOCTOR') return null;

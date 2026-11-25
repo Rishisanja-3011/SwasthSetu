@@ -30,22 +30,53 @@ def _json_safe(value):
     return value
 
 
+def ordered_results(result, order_type):
+    from extraction.swasthsetu_pipeline.coverage import SUPPORTED_CBC_MARKERS
+    from extraction.swasthsetu_pipeline.test_registry import get_expected_units
+    from extraction.swasthsetu_pipeline.validator import validate_report
+
+    profiles = {
+        "CBC": SUPPORTED_CBC_MARKERS,
+        "HEMOGLOBIN": {"hemoglobin"},
+        "PLATELET_COUNT": {"platelets"},
+    }
+    required = profiles.get(order_type)
+    if not required:
+        return [], result.validation, {"status": "UNSUPPORTED_ORDER", "missing_markers": []}
+    tests = [
+        {**test, "accepted_units": sorted(get_expected_units(test["canonical_name"]))}
+        for test in result.tests if test.get("canonical_name") in required
+    ]
+    missing = sorted(required - {test["canonical_name"] for test in tests})
+    duplicates = sorted(required.intersection(result.coverage.get("duplicate_markers", [])))
+    return tests, validate_report(result.patient, tests), {
+        "status": "UNREADABLE" if not result.raw_text.strip() else "INCOMPLETE" if missing else "COMPLETE",
+        "missing_markers": missing,
+        "duplicate_markers": duplicates,
+    }
+
+
 def main() -> int:
-    if len(sys.argv) != 2:
-        print("Usage: python extraction/bridge.py <pdf-path>", file=sys.stderr)
+    if len(sys.argv) not in (2, 3):
+        print("Usage: python extraction/bridge.py <pdf-path> [ordered-test]", file=sys.stderr)
         return 2
 
     from extraction.pipeline import process
 
     result = process(Path(sys.argv[1]))
+    order_type = sys.argv[2] if len(sys.argv) == 3 else None
+    tests, validation, order_check = ordered_results(result, order_type) if order_type else (
+        result.tests, result.validation, None
+    )
     payload = {
         "source": result.source.as_dict(),
         "raw_text": result.raw_text,
         "cleaned_text": result.cleaned_text,
         "patient": result.patient,
-        "tests": result.tests,
+        "tests": tests,
         "coverage": result.coverage,
-        "validation": result.validation,
+        "validation": validation,
+        "order_check": order_check,
         "plausibility": result.plausibility,
         "review_required": result.review_required,
         "publish_blocking_reasons": result.publish_blocking_reasons,

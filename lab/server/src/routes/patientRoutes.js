@@ -32,6 +32,7 @@ const {
 const {
   PIPELINE_VERSION,
   processClinicalIntake,
+  translateIntakeTerms,
   sanitizeClinicalIntake,
   isClinicalIntakeObject,
 } = require('../services/clinicalIntakeService');
@@ -40,7 +41,7 @@ const router = express.Router();
 const PATIENT_INITIATED_REPORT_TYPES = new Set(['CBC', 'HEMOGLOBIN', 'PLATELET_COUNT']);
 const audioUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_AUDIO_BYTES, files: 1, fields: 5, fieldSize: 32 * 1024, parts: 6 },
+  limits: { fileSize: MAX_AUDIO_BYTES, files: 1, fields: 6, fieldSize: 32 * 1024, parts: 7 },
   fileFilter: (req, file, callback) => {
     if (!SUPPORTED_AUDIO_MIME_TYPES.has(normalizeMimeType(file.mimetype))) {
       const error = new Error('UNSUPPORTED_AUDIO_TYPE');
@@ -52,6 +53,53 @@ const audioUpload = multer({
 });
 
 router.use(requireAuth, requireRole('PATIENT'));
+
+router.post('/speech/azure-token', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const key = (process.env.AZURE_SPEECH_KEY || '').trim();
+  const region = (process.env.AZURE_SPEECH_REGION || '').trim().toLowerCase();
+  if (!key || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(region)) {
+    return res.status(503).json({ success: false, error: 'AZURE_SPEECH_NOT_CONFIGURED' });
+  }
+
+  try {
+    if (!await getAuthenticatedPatient(req)) {
+      return res.status(404).json({ success: false, error: 'PATIENT_PROFILE_NOT_FOUND' });
+    }
+    const tokenUrl = `https://${region}.api.cognitive.microsoft.com/sts/v1.0/issueToken`;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const response = await fetch(tokenUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Ocp-Apim-Subscription-Key': key,
+          },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (response.ok) {
+          const token = (await response.text()).trim();
+          if (token) {
+            return res.json({
+              success: true,
+              token,
+              endpoint: `wss://${region}.stt.speech.microsoft.com/speech/universal/v2`,
+            });
+          }
+        } else {
+          const retryable = [408, 500, 502, 503, 504].includes(response.status);
+          await response.body?.cancel().catch(() => {});
+          if (!retryable) break;
+        }
+      } catch {
+        // A connection reset or timeout can succeed on the next attempt.
+      }
+    }
+  } catch {
+    // Provider errors and credentials stay out of the response.
+  }
+  return res.status(503).json({ success: false, error: 'AZURE_SPEECH_UNAVAILABLE' });
+});
 
 router.use('/encounters/:encounterId/intake', (req, res, next) => {
   if (req.body == null) req.body = {};
@@ -968,8 +1016,9 @@ router.post('/encounters/:encounterId/intake/process-voice', uploadAudio, async 
     if (req.body.input_mode && String(req.body.input_mode).toUpperCase() !== 'VOICE') {
       return res.status(400).json({ success: false, error: 'INVALID_INPUT_MODE' });
     }
+    const automaticLanguage = req.body.language === 'auto';
     const selectedLanguage = normalizeLanguage(req.body.language, null);
-    if (!selectedLanguage) return res.status(400).json({ success: false, error: 'UNSUPPORTED_LANGUAGE' });
+    if (!automaticLanguage && !selectedLanguage) return res.status(400).json({ success: false, error: 'UNSUPPORTED_LANGUAGE' });
     const browserTranscript = typeof req.body.browser_transcript === 'string' ? req.body.browser_transcript : '';
     if (browserTranscript.length > 8000) {
       await AuditEvent.create({
@@ -997,12 +1046,13 @@ router.post('/encounters/:encounterId/intake/process-voice', uploadAudio, async 
 
     if (browserReliable && browserTranscript.trim()) {
       transcript = browserTranscript;
-      transcriptSource = 'BROWSER_TRANSCRIPT';
+      transcriptSource = automaticLanguage ? 'AZURE_SPEECH_CLIENT' : 'BROWSER_TRANSCRIPT';
+      if (automaticLanguage) detectedLanguage = normalizeLanguage(req.body.detected_language, null);
       // buildClinicalIntake independently detects this text, so a browser
       // recognition language can never be mistaken for the selected hint.
-      transcriptionConfidence = 0.75;
+      transcriptionConfidence = automaticLanguage ? 0 : 0.75;
     } else {
-      if (!req.file) return res.status(400).json({ success: false, error: 'VOICE_INPUT_REQUIRED' });
+      if (automaticLanguage || !req.file) return res.status(400).json({ success: false, error: 'VOICE_INPUT_REQUIRED' });
       const transcription = await transcribeAudio({
         audioBuffer: req.file.buffer,
         mimeType: req.file.mimetype,
@@ -1018,6 +1068,7 @@ router.post('/encounters/:encounterId/intake/process-voice', uploadAudio, async 
     const structuredData = await processClinicalIntake({
       text: transcript,
       selectedLanguage,
+      automaticLanguage,
       inputMode: 'VOICE',
       transcriptSource,
       detectedLanguage,
@@ -1059,6 +1110,35 @@ router.post('/encounters/:encounterId/intake/process-voice', uploadAudio, async 
       req.file.buffer.fill(0);
       delete req.file.buffer;
     }
+  }
+});
+
+router.post('/encounters/:encounterId/intake/translations', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const { language, terms } = req.body;
+  if (!['hi', 'gu', 'mr'].includes(language) || !Array.isArray(terms) || !terms.length
+    || terms.length > 252 || terms.some((term) => typeof term !== 'string' || !term.trim() || term.length > 240)) {
+    return res.status(400).json({ success: false, error: 'INVALID_INTAKE_TRANSLATION' });
+  }
+  try {
+    const patient = await getAuthenticatedPatient(req);
+    const encounter = await getOwnedOpenEncounter(req, patient);
+    if (!encounter) return res.status(404).json({ success: false, error: 'ENCOUNTER_NOT_FOUND' });
+    const intake = await SymptomIntake.findOne({ encounter_id: encounter._id, patient_id: patient._id });
+    if (!intake) return res.status(404).json({ success: false, error: 'INTAKE_NOT_PREPARED' });
+    const clinical = sanitizeClinicalIntake(intake.structured_data?.clinical_intake);
+    const allowed = new Set([
+      clinical.chief_complaint, clinical.duration, ...clinical.symptoms, ...clinical.negative_symptoms,
+      ...clinical.relevant_history, ...clinical.medications, ...clinical.allergies,
+    ]);
+    if (terms.some((term) => !allowed.has(term))) {
+      return res.status(409).json({ success: false, error: 'INTAKE_CHANGED' });
+    }
+    const translations = await translateIntakeTerms(terms, language);
+    if (!translations) return res.status(503).json({ success: false, error: 'INTAKE_TRANSLATION_UNAVAILABLE' });
+    return res.json({ success: true, translations });
+  } catch {
+    return res.status(503).json({ success: false, error: 'INTAKE_TRANSLATION_UNAVAILABLE' });
   }
 });
 

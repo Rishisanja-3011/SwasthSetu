@@ -814,3 +814,10 @@
 .medibot-response-table tr:last-child td {
   border-bottom: none;
 }
+
+.medibot-input-error {
+  margin: 8px 0 0;
+  text-align: center;
+  color: #9a3412;
+  font-size: 0.85rem;
+}

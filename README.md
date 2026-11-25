@@ -18,7 +18,7 @@ In rural and semi-urban clinics across India, millions of patients struggle to c
 
 **SwasthSetu** ("Bridge to Health") solves this fundamental healthcare divide with a **voice-first, multilingual, patient-centered architecture**:
 
-1. **Voice-First Intake in 10 Indian Languages:** Patients speak naturally in their native tongue. AI transcribes their words verbatim and extracts structured clinical chief complaints, durations, and symptoms. Crucially, the system reads this summary back to the patient for spoken confirmation before sending it to the doctor.
+1. **Voice-First Intake in Regional Indian Languages:** Patients speak naturally in their native tongue. AI transcribes their words verbatim and extracts structured clinical chief complaints, durations, and symptoms. Crucially, the system reads this summary back to the patient for spoken confirmation before sending it to the doctor.
 2. **Live Multilingual Consultation Bridge:** During real-time doctor-patient consultations, doctors speaking English or Hindi can converse seamlessly with patients speaking regional languages (e.g., Gujarati) via real-time bidirectional multimodal translation.
 3. **Automated CBC Diagnostic Report Extraction:** Diagnostic labs upload standard CBC PDF reports. A computer-vision and rule-based parser extracts and bounds-checks values, allowing technicians to review and publish digital records directly into the patient's unified record.
 4. **Bounded Privacy & Zero-Trust Access:** A patient owns their record via a single platform ID (`PX123456`). Doctors and labs gain temporary, task-scoped access that automatically revokes when the consultation ends or the report is published. Raw audio is purged upon encounter closure.

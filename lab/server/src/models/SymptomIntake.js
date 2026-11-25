@@ -23,7 +23,7 @@ const symptomIntakeSchema = new mongoose.Schema({
   },
   transcription_source: {
     type: String,
-    enum: ['BROWSER_TRANSCRIPT', 'SERVER_TRANSCRIPTION', 'PATIENT_TYPED', ''],
+    enum: ['BROWSER_TRANSCRIPT', 'SERVER_TRANSCRIPTION', 'AZURE_SPEECH_CLIENT', 'PATIENT_TYPED', ''],
     default: '',
   },
   transcription_confidence: {

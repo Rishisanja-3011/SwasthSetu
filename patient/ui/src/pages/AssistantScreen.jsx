@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
@@ -6,10 +7,8 @@ import { FaPaperPlane } from 'react-icons/fa';
 import { Bot, FileText, Activity, Heart, Utensils } from 'lucide-react';
 
 import { usePatient } from '../context/PatientContext';
-import { sendMessageToMediBot } from '../services/mediBotApi';
+import { MAX_QUESTION_LENGTH, sendMessageToMediBot } from '../services/mediBotApi';
 import './AssistantScreen.css';
-
-const MAX_QUESTION_LENGTH = 1000;
 
 /* Load the previous conversation from browser storage. */
 const loadSavedMessages = (storageKey) => {
@@ -32,80 +31,6 @@ const loadSavedMessages = (storageKey) => {
     console.error('Unable to load saved MediBot conversation:', error);
     return [];
   }
-};
-
-/* Basic frontend checks for selected diagnosis and prescription requests. */
-const getMedicalSafetyMessage = (question) => {
-  const text = question.toLowerCase().trim();
-
-  const diagnosisPatterns = [
-    /\bdo i have\b/,
-    /\bdiagnose me\b/,
-    /\bwhat disease do i have\b/,
-    /\bwhat condition do i have\b/,
-    /\bconfirm (my )?diagnosis\b/,
-    /\btell me my diagnosis\b/,
-    /\bwhat is my diagnosis\b/,
-    /\bcan you diagnose\b/,
-  ];
-
-  const prescriptionPatterns = [
-    /\bwhich medicine should i take\b/,
-    /\bwhat medicine should i take\b/,
-    /\bwhat medication should i take\b/,
-    /\bprescribe\b/,
-    /\bwhat dosage should i take\b/,
-    /\bhow much medicine should i take\b/,
-    /\bshould i start taking\b/,
-    /\bshould i stop taking\b/,
-    /\bchange my medication\b/,
-    /\bwhich drug should i take\b/,
-  ];
-
-  if (diagnosisPatterns.some((pattern) => pattern.test(text))) {
-    return (
-      'I can explain health conditions and medical information ' +
-      'for educational purposes, but I cannot diagnose you. ' +
-      'Please consult a qualified healthcare professional.'
-    );
-  }
-
-  if (prescriptionPatterns.some((pattern) => pattern.test(text))) {
-    return (
-      'I can provide general educational information about medicines, ' +
-      'but I cannot prescribe medicines or recommend personal doses. ' +
-      'Please consult a qualified healthcare professional for treatment advice.'
-    );
-  }
-
-  return null;
-};
-
-/* Detect explicit food, diet, and meal questions. */
-const isNutritionQuestion = (question) => {
-  const explicitFoodIntent =
-    /\b(food|foods|diet|diets|meal|meals|eat|eating|recipe|recipes|breakfast|lunch|dinner|snack|snacks|vegetarian|vegan|non-vegetarian|nonvegetarian|food plan|meal plan|diet plan|nutrition plan|what should i eat|what to eat|which foods|foods to include|foods to avoid|food sources|sources of vitamin|sources of iron|rich in iron|rich in vitamin)\b/i;
-
-  return explicitFoodIntent.test(question.toLowerCase().trim());
-};
-
-/* Keep the outgoing question within the backend's 1,000-character limit. */
-const prepareQuestionForMediBot = (question) => {
-  if (!isNutritionQuestion(question)) {
-    return question.slice(0, MAX_QUESTION_LENGTH);
-  }
-
-  const instructions =
-    '\n\nUse clear Markdown headings and bullet lists. For nutrition, ' +
-    'include relevant vegetarian and non-vegetarian foods, daily meal ' +
-    'ideas, and nutrient absorption. Separate meals under individual ' +
-    'headings. Avoid tables and pipe characters. Be concise. Do not ' +
-    'assume the cause of low hemoglobin or prescribe medicines.';
-
-  const availableLength =
-    MAX_QUESTION_LENGTH - instructions.length;
-
-  return question.slice(0, availableLength) + instructions;
 };
 
 /* Convert common malformed pipe-separated tables into readable lists. */
@@ -168,6 +93,7 @@ const createMessageId = () =>
   `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export function AssistantScreen() {
+  const { t, i18n } = useTranslation();
   const { patient } = usePatient();
   const storageKey = useMemo(
     () => `swasthsetu-medibot-messages-${patient?.patient_identifier || 'patient'}`,
@@ -181,6 +107,7 @@ export function AssistantScreen() {
   const [messages, setMessages] = useState(() => loadSavedMessages(storageKey));
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const messagesEndRef = useRef(null);
   const questionRef = useRef(null);
@@ -211,47 +138,9 @@ export function AssistantScreen() {
     });
   }, [messages, loading]);
 
-  /* Prepare previous conversation history for the API. */
-  const getConversationHistory = () =>
-    messages
-      .filter(
-        (message) =>
-          message.role === 'user' ||
-          message.role === 'assistant'
-      )
-      .map((message) => ({
-        role: message.role,
-        content: message.content,
-      }));
-
-  /* Send the user's question to MediBot. */
   const handleSend = async () => {
-    if (!question.trim() || loading) return;
-
     const currentQuestion = question.trim();
-    const safetyMessage = getMedicalSafetyMessage(currentQuestion);
-
-    /* Handle selected safety cases without calling the backend. */
-    if (safetyMessage) {
-      setMessages((previous) => [
-        ...previous,
-        {
-          id: createMessageId(),
-          role: 'user',
-          content: currentQuestion,
-        },
-        {
-          id: createMessageId(),
-          role: 'assistant',
-          content: safetyMessage,
-        },
-      ]);
-
-      setQuestion('');
-      return;
-    }
-
-    const conversationHistory = getConversationHistory();
+    if (!currentQuestion || loading) return;
 
     const userMessage = {
       id: createMessageId(),
@@ -259,60 +148,22 @@ export function AssistantScreen() {
       content: currentQuestion,
     };
 
-    const thinkingMessage = {
-      id: createMessageId(),
-      role: 'thinking',
-      content: 'MediBot is thinking...',
-    };
-
-    setMessages((previous) => [
-      ...previous,
-      userMessage,
-      thinkingMessage,
-    ]);
-
+    setMessages((previous) => [...previous, userMessage]);
     setQuestion('');
+    setError('');
     setLoading(true);
 
     try {
-      const apiQuestion =
-        prepareQuestionForMediBot(currentQuestion);
-
-      if (apiQuestion.length > MAX_QUESTION_LENGTH) {
-        throw new Error('The question exceeds the API character limit.');
-      }
-
-      const aiMessage = await sendMessageToMediBot(
-        apiQuestion,
-        conversationHistory,
-      );
-
-      setMessages((previous) =>
-        previous.map((message) =>
-          message.id === thinkingMessage.id
-            ? {
-                id: createMessageId(),
-                role: 'assistant',
-                content: aiMessage,
-              }
-            : message
-        )
-      );
+      const answer = await sendMessageToMediBot(currentQuestion, messages, i18n.resolvedLanguage);
+      setMessages((previous) => [
+        ...previous,
+        { id: createMessageId(), role: 'assistant', content: answer },
+      ]);
     } catch (error) {
       console.error('Error sending message to MediBot:', error);
-
-      setMessages((previous) =>
-        previous.map((message) =>
-          message.id === thinkingMessage.id
-            ? {
-                id: createMessageId(),
-                role: 'assistant',
-                content:
-                  "Sorry, I couldn't process your request right now. Please try again.",
-              }
-            : message
-        )
-      );
+      setMessages((previous) => previous.filter((message) => message.id !== userMessage.id));
+      setQuestion(currentQuestion);
+      setError(error.code === 'MEDIBOT_UNAVAILABLE' ? 'assistantScreen.unavailable' : 'assistantScreen.failed');
     } finally {
       setLoading(false);
     }
@@ -335,6 +186,7 @@ export function AssistantScreen() {
 
     setMessages([]);
     setQuestion('');
+    setError('');
   };
 
   const patientFirstName =
@@ -351,7 +203,7 @@ export function AssistantScreen() {
             <h1>MediBot</h1>
             <div className="medibot-status">
               <span className="medibot-status-dot"></span>
-              Your health education assistant
+              {t('assistantScreen.subtitle')}
             </div>
           </div>
         </div>
@@ -362,7 +214,7 @@ export function AssistantScreen() {
           onClick={handleNewChat}
           disabled={loading}
         >
-          + New Chat
+          {t('assistantScreen.newChat')}
         </button>
       </header>
 
@@ -372,45 +224,38 @@ export function AssistantScreen() {
           <div className="medibot-empty-chat">
             <div className="medibot-empty-icon"><Bot size={36} /></div>
 
-            <h2>Welcome to MediBot 👋</h2>
+            <h2>{t('assistantScreen.welcome')}</h2>
 
             <p className="medibot-empty-description">
-              Namaste {patientFirstName}! I am your medical
-              education assistant for simple, easy-to-understand
-              health information.
+              {t('assistantScreen.greeting', { name: patientFirstName })}
             </p>
 
             <div className="medibot-suggestion-section">
               <p className="medibot-suggestion-title">
-                You can ask me about:
+                {t('assistantScreen.topics')}
               </p>
 
               <div className="medibot-suggestion-list">
                 {[
-                  [FileText, 'Blood tests & reports', 'What does a CBC blood test measure?'],
-                  [Activity, 'Understanding hemoglobin', 'What is hemoglobin and what does it do?'],
-                  [Utensils, 'Nutrition & vitamins', 'Which foods are sources of iron?'],
-                  [Heart, 'Everyday health', 'What are some general healthy habits?'],
+                  [FileText, 'bloodTests', 'cbcQuestion'],
+                  [Activity, 'hemoglobin', 'hemoglobinQuestion'],
+                  [Utensils, 'nutrition', 'nutritionQuestion'],
+                  [Heart, 'everyday', 'everydayQuestion'],
                 ].map(([Icon, label, prompt]) => (
-                  <button key={label} type="button" className="medibot-suggestion-item" onClick={() => { setQuestion(prompt); questionRef.current?.focus(); }}>
-                    <Icon size={20} /> <span>{label}</span>
+                  <button key={label} type="button" className="medibot-suggestion-item" onClick={() => { setQuestion(t('assistantScreen.' + prompt)); questionRef.current?.focus(); }}>
+                    <Icon size={20} /> <span>{t('assistantScreen.' + label)}</span>
                   </button>
                 ))}
               </div>
             </div>
 
             <p className="medibot-medical-note">
-              MediBot provides general educational information
-              and is not a replacement for a qualified healthcare
-              professional.
+              {t('assistantScreen.disclaimer')}
             </p>
           </div>
         ) : (
-          <div className="medibot-messages" role="log" aria-label="Conversation with MediBot" aria-live="polite">
-            {/* Hide the static thinking message; keep the animated one below. */}
-            {messages
-              .filter((message) => message.role !== 'thinking')
-              .map((message) => (
+          <div className="medibot-messages" role="log" aria-label={t('assistantScreen.conversation')} aria-live="polite">
+            {messages.map((message) => (
                 <div
                   key={message.id}
                   className={`medibot-message ${message.role}`}
@@ -428,7 +273,7 @@ export function AssistantScreen() {
                         ),
                       }}
                     >
-                      {formatAssistantResponse(message.content)}
+                      {formatAssistantResponse(message.i18nKey ? t(message.i18nKey) : message.content)}
                     </ReactMarkdown>
                   </div>
                 </div>
@@ -439,7 +284,7 @@ export function AssistantScreen() {
               <div className="medibot-message thinking">
                 <div className="medibot-message-content">
                   <div className="medibot-thinking-indicator">
-                    <span>MediBot is thinking</span>
+                    <span>{t('assistantScreen.thinking')}</span>
                     <span className="medibot-thinking-dots">
                       <span>.</span>
                       <span>.</span>
@@ -461,9 +306,9 @@ export function AssistantScreen() {
           <input
             ref={questionRef}
             type="text"
-            aria-label="Your question for MediBot"
+            aria-label={t('assistantScreen.question')}
             maxLength={MAX_QUESTION_LENGTH}
-            placeholder="Ask MediBot anything..."
+            placeholder={t('assistantScreen.ask')}
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
             onKeyDown={handleKeyDown}
@@ -474,16 +319,17 @@ export function AssistantScreen() {
             type="button"
             onClick={handleSend}
             disabled={loading || !question.trim()}
-            title="Send message"
-            aria-label="Send message"
+            title={t('assistantScreen.send')}
+            aria-label={t('assistantScreen.send')}
           >
             {loading ? '...' : <FaPaperPlane />}
           </button>
         </div>
 
+        {error && <p className="medibot-input-error" role="alert">{t(error)}</p>}
+
         <p className="medibot-input-note">
-          MediBot provides educational information and does not
-          replace professional medical advice.
+          {t('assistantScreen.footer')}
         </p>
       </div>
     </div>

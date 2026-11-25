@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -13,6 +14,7 @@ import {
 import { usePatient } from '../context/PatientContext';
 
 export function DoctorAccessPermissionScreen() {
+  const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const { patient } = usePatient();
@@ -47,7 +49,7 @@ export function DoctorAccessPermissionScreen() {
         className="btn btn-secondary"
         style={{ padding: '6px 12px', fontSize: '0.8rem', marginBottom: 16 }}
       >
-        <ArrowLeft size={14} /> Back
+        <ArrowLeft size={14} />{' '}{t('doctorAccessPermissionScreen.back')}
       </button>
 
       <div style={{ textAlign: 'center', marginBottom: 20 }}>
@@ -62,13 +64,13 @@ export function DoctorAccessPermissionScreen() {
           display: 'inline-block',
           marginBottom: 8,
         }}>
-          Revisiting Consultation • Bounded Record Access
+          {t('doctorAccessPermissionScreen.badge')}
         </span>
         <h2 style={{ fontSize: '1.4rem', color: 'var(--navy-900)', marginBottom: 6 }}>
-          Allow {doctor.name} to access your previous records?
+          {t('doctorAccessPermissionScreen.title', { doctor: doctor.name })}
         </h2>
         <p style={{ fontSize: '0.86rem', color: 'var(--slate-600)' }}>
-          To assist with your follow-up checkup, this doctor needs temporary bounded access to your relevant medical history.
+          {t('doctorAccessPermissionScreen.description')}
         </p>
       </div>
 
@@ -107,7 +109,7 @@ export function DoctorAccessPermissionScreen() {
           marginBottom: 14,
         }}>
           <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--slate-700)', textTransform: 'uppercase', letterSpacing: '0.03em', display: 'block', marginBottom: 10 }}>
-            Permitted Records (Revisiting Consultation):
+            {t('doctorAccessPermissionScreen.permittedRecords')}
           </span>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -115,10 +117,10 @@ export function DoctorAccessPermissionScreen() {
               <CheckCircle2 size={18} color="var(--teal-600)" style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
                 <strong style={{ fontSize: '0.9rem', color: 'var(--navy-900)', display: 'block' }}>
-                  Previous consultation notes written by {doctor.name}
+                  {t('doctorAccessPermissionScreen.priorNotes', { doctor: doctor.name })}
                 </strong>
                 <span style={{ fontSize: '0.78rem', color: 'var(--slate-500)' }}>
-                  Prior clinical observations, prescriptions, and notes authored by this same physician.
+                  {t('doctorAccessPermissionScreen.priorNoteDetails')}
                 </span>
               </div>
             </div>
@@ -127,10 +129,10 @@ export function DoctorAccessPermissionScreen() {
               <CheckCircle2 size={18} color="var(--teal-600)" style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
                 <strong style={{ fontSize: '0.9rem', color: 'var(--navy-900)', display: 'block' }}>
-                  Previously published diagnostic / blood reports
+                  {t('doctorAccessPermissionScreen.previousReports')}
                 </strong>
                 <span style={{ fontSize: '0.78rem', color: 'var(--slate-500)' }}>
-                  All published CBC laboratory reports belonging to you, regardless of laboratory.
+                  {t('doctorAccessPermissionScreen.previousReportsDetails')}
                 </span>
               </div>
             </div>
@@ -148,7 +150,7 @@ export function DoctorAccessPermissionScreen() {
         }}>
           <ShieldCheck size={20} color="var(--blue-700)" style={{ flexShrink: 0, marginTop: 2 }} />
           <div style={{ fontSize: '0.8rem', color: '#1e3a8a', lineHeight: 1.45 }}>
-            <strong>Bounded Access Policy:</strong> Access to these records is available strictly while this consultation is <strong>OPEN</strong> and <strong>ends automatically when the consultation ends</strong>.
+            {t('doctorAccessPermissionScreen.accessPolicy')}
           </div>
         </div>
       </div>
@@ -161,7 +163,7 @@ export function DoctorAccessPermissionScreen() {
           onClick={handleAllowAccess}
         >
           <CheckCircle2 size={20} />
-          Allow Access & Continue
+          {t('doctorAccessPermissionScreen.allow')}
         </button>
 
         <button
@@ -169,12 +171,12 @@ export function DoctorAccessPermissionScreen() {
           className="btn btn-secondary btn-block"
           onClick={handleCancel}
         >
-          Cancel
+          {t('doctorAccessPermissionScreen.cancel')}
         </button>
       </div>
 
       <p style={{ textAlign: 'center', fontSize: '0.76rem', color: 'var(--slate-500)', marginTop: 14 }}>
-        Your health record is owned by you. Provider access automatically expires with zero standing permissions.
+        {t('doctorAccessPermissionScreen.ownership')}
       </p>
     </div>
   );

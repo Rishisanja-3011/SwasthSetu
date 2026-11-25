@@ -1,8 +1,11 @@
+import { observationLabel, orderingDoctorLabel, patientLocale, statusLabel } from '../utils/patientLabels';
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { X, Download, ShieldCheck } from 'lucide-react';
 import { patientApi } from '../services/patientApi';
 
 export function OriginalPdfModal({ report, isOpen, onClose }) {
+  const { t } = useTranslation();
   if (!isOpen || !report) return null;
 
   const handleDownload = async () => {
@@ -19,12 +22,12 @@ export function OriginalPdfModal({ report, isOpen, onClose }) {
         URL.revokeObjectURL(url);
         return;
       } catch (error) {
-        window.alert('The original laboratory PDF is not available right now.');
+        window.alert(t('originalPdfModal.downloadUnavailable'));
         return;
       }
     }
 
-    window.alert('The original laboratory PDF is not available for this report.');
+    window.alert(t('originalPdfModal.noOriginal'));
   };
 
   return (
@@ -33,9 +36,9 @@ export function OriginalPdfModal({ report, isOpen, onClose }) {
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <div>
-            <h3 style={{ fontSize: '1.15rem', color: 'var(--navy-900)' }}>Preserved Laboratory Original</h3>
+            <h3 style={{ fontSize: '1.15rem', color: 'var(--navy-900)' }}>{t('originalPdfModal.title')}</h3>
             <p style={{ fontSize: '0.8rem', color: 'var(--slate-500)' }}>
-              Source Laboratory PDF Document • Immutable
+              {t('originalPdfModal.subtitle')}
             </p>
           </div>
           <button
@@ -60,10 +63,10 @@ export function OriginalPdfModal({ report, isOpen, onClose }) {
           <ShieldCheck size={20} color="#059669" style={{ flexShrink: 0 }} />
           <div>
             <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#065f46' }}>
-              SHA-256 Preservation Verification Verified
+              {t('originalPdfModal.verified')}
             </div>
             <div style={{ fontSize: '0.7rem', fontFamily: 'var(--font-mono)', color: '#047857', wordBreak: 'break-all' }}>
-              {report.report_hash || 'Not available'}
+              {report.report_hash || t('originalPdfModal.unavailable')}
             </div>
           </div>
         </div>
@@ -88,20 +91,20 @@ export function OriginalPdfModal({ report, isOpen, onClose }) {
               {report.laboratory_name || 'LIFELINE DIAGNOSTIC CENTRE'}
             </strong>
             <div style={{ fontSize: '0.72rem', color: 'var(--slate-600)' }}>
-              CENTRAL HAEMATOLOGY LABORATORY REPORT
+              {t('originalPdfModal.heading')}
             </div>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 12, fontSize: '0.74rem' }}>
-            <div><strong>Patient:</strong> {report.patient_name}</div>
-            <div><strong>ID:</strong> {report.patient_identifier}</div>
-            <div><strong>Doctor:</strong> {report.ordering_doctor}</div>
-            <div><strong>Date:</strong> {new Date(report.created_at).toLocaleDateString()}</div>
+            <div><strong>{t('originalPdfModal.patient')}</strong> {report.patient_name}</div>
+            <div><strong>{t('originalPdfModal.id')}</strong> {report.patient_identifier}</div>
+            <div><strong>{t('originalPdfModal.doctor')}</strong> {orderingDoctorLabel(t, report)}</div>
+            <div><strong>{t('originalPdfModal.date')}</strong> {new Date(report.created_at).toLocaleDateString(patientLocale())}</div>
           </div>
 
           <div style={{ borderTop: '1px dashed #cbd5e1', paddingTop: 8 }}>
             <div style={{ fontWeight: 700, marginBottom: 6, color: 'var(--navy-900)' }}>
-              HAEMATOLOGY / COMPLETE BLOOD COUNT (CBC)
+              {t('originalPdfModal.cbc')}
             </div>
             {(report.observations || []).map((obs, idx) => (
               <div
@@ -113,17 +116,17 @@ export function OriginalPdfModal({ report, isOpen, onClose }) {
                   borderBottom: '1px dotted #e2e8f0',
                 }}
               >
-                <span>{obs.test_name_normalized}</span>
+                <span>{observationLabel(t, obs.test_name_normalized)}</span>
                 <span style={{ fontWeight: 600 }}>
                   {obs.value} {obs.unit}
-                  {obs.flag !== 'NORMAL' ? ` [${obs.flag}]` : ''}
+                  {obs.flag && obs.flag !== 'NORMAL' ? ` [${statusLabel(t, obs.flag)}]` : ''}
                 </span>
               </div>
             ))}
           </div>
 
           <div style={{ marginTop: 14, textAlign: 'right', fontSize: '0.72rem', color: '#059669' }}>
-            ✓ Digitally Signed & Sealed by Pathologist
+            {t('originalPdfModal.signed')}
           </div>
         </div>
 
@@ -135,7 +138,7 @@ export function OriginalPdfModal({ report, isOpen, onClose }) {
             onClick={onClose}
             style={{ flex: 1 }}
           >
-            Close
+            {t('originalPdfModal.close')}
           </button>
           <button
             type="button"
@@ -144,7 +147,7 @@ export function OriginalPdfModal({ report, isOpen, onClose }) {
             style={{ flex: 2 }}
           >
             <Download size={16} />
-            Download Original PDF
+            {t('originalPdfModal.download')}
           </button>
         </div>
       </div>

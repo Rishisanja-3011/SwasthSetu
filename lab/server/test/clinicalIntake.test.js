@@ -41,6 +41,32 @@ test('preserves the original statement and extracts conservative multilingual fi
   assert.equal(result.provenance.original_text, 'PATIENT_TYPED');
 });
 
+test('extracts explicitly reported Gujarati cold symptoms and cough from Azure transcripts', () => {
+  const samples = [
+    ['મને બે દિવસથી શરદી છે.', ['cold symptoms']],
+    ['મને બે દિવસથી શરદી અને ઉધરસ છે.', ['cold symptoms', 'cough']],
+    ['મને બે દિવસથી ઊધરસ છે.', ['cough']],
+  ];
+  for (const [text, symptoms] of samples) {
+    const result = buildClinicalIntake({
+      text,
+      inputMode: 'VOICE',
+      automaticLanguage: true,
+      detectedLanguage: 'gu',
+      transcriptSource: 'AZURE_SPEECH_CLIENT',
+    });
+    assert.equal(result.transcript.text, text);
+    assert.equal(result.clinical_intake.chief_complaint, symptoms[0]);
+    assert.equal(result.clinical_intake.duration, '2 days');
+    assert.deepEqual(result.clinical_intake.symptoms, symptoms);
+    assert.deepEqual(result.clinical_intake.possible_symptom_categories, ['RESPIRATORY']);
+  }
+
+  const denied = buildClinicalIntake({ text: 'મને શરદી નથી. મને ઉઘરસ છે.', selectedLanguage: 'gu' });
+  assert.deepEqual(denied.clinical_intake.symptoms, ['cough']);
+  assert.deepEqual(denied.clinical_intake.negative_symptoms, ['cold symptoms']);
+});
+
 test('keeps denied symptoms separate from positive symptoms', () => {
   const result = buildClinicalIntake({
     text: 'मुझे बुखार नहीं है लेकिन खांसी है',
@@ -52,11 +78,49 @@ test('keeps denied symptoms separate from positive symptoms', () => {
   assert.deepEqual(result.clinical_intake.negative_symptoms, ['fever']);
 });
 
+test('recognizes everyday Gujarati and romanized symptom phrases in browser transcripts', () => {
+  const result = buildClinicalIntake({
+    text: 'મને બે દિવસથી ગળામાં દુખે છે. માથું દુખે છે. shardi and udharas.',
+    selectedLanguage: 'gu',
+    inputMode: 'VOICE',
+    transcriptSource: 'BROWSER_TRANSCRIPT',
+  });
+
+  assert.equal(result.clinical_intake.chief_complaint, 'sore throat');
+  assert.equal(result.clinical_intake.duration, '2 days');
+  assert.deepEqual(result.clinical_intake.symptoms, ['sore throat', 'headache', 'cold symptoms', 'cough']);
+});
+
 test('does not create fake facts when extraction has no explicit clinical information', () => {
   const result = buildClinicalIntake({ text: 'नमस्ते', selectedLanguage: 'hi', inputMode: 'TEXT' });
   assert.equal(result.extraction_status, 'REVIEW_REQUIRED');
   assert.equal(result.clinical_intake.chief_complaint, '');
   assert.deepEqual(result.clinical_intake.symptoms, []);
+});
+
+test('browser transcripts preserve regional wording and extract the same reported and denied symptoms', () => {
+  const samples = [
+    ['en', 'I have had fever for two days. No cough.'],
+    ['gu', 'મને બે દિવસથી તાવ છે. ઉધરસ નથી.'],
+    ['hi', 'मुझे दो दिन से बुखार है। खांसी नहीं है।'],
+    ['mr', 'मला दोन दिवसांपासून ताप आहे. खोकला नाही.'],
+    ['bn', '২ দিন ধরে আমার জ্বর আছে। কাশি নেই।'],
+    ['kn', 'ಎರಡು ದಿನಗಳಿಂದ ನನಗೆ ಜ್ವರ ಇದೆ. ಕೆಮ್ಮು ಇಲ್ಲ.'],
+    ['ml', 'രണ്ട് ദിവസമായി എനിക്ക് പനിയുണ്ട്. ചുമയില്ല.'],
+    ['pa', 'ਮੈਨੂੰ ਦੋ ਦਿਨਾਂ ਤੋਂ ਬੁਖਾਰ ਹੈ। ਖੰਘ ਨਹੀਂ ਹੈ।'],
+    ['ta', 'இரண்டு நாட்களாக எனக்குக் காய்ச்சல் இருக்கிறது. இருமல் இல்லை.'],
+    ['te', 'రెండు రోజులుగా నాకు జ్వరం ఉంది. దగ్గు లేదు.'],
+  ];
+
+  for (const [selectedLanguage, text] of samples) {
+    const result = buildClinicalIntake({ text, selectedLanguage, inputMode: 'VOICE', transcriptSource: 'BROWSER_TRANSCRIPT' });
+    assert.equal(result.detected_language, selectedLanguage);
+    assert.equal(result.transcript.text, text);
+    assert.equal(result.clinical_intake.chief_complaint, 'fever', selectedLanguage);
+    assert.equal(result.clinical_intake.duration, '2 days', selectedLanguage);
+    assert.deepEqual(result.clinical_intake.symptoms, ['fever'], selectedLanguage);
+    assert.deepEqual(result.clinical_intake.negative_symptoms, ['cough'], selectedLanguage);
+  }
 });
 
 test('sanitizes patient-edited structure to the contract', () => {
@@ -147,12 +211,44 @@ test('empty provider extraction still requires review and cannot rewrite transcr
   assert.equal(result.confidence.unexpected, undefined);
 });
 
+test('clinical extraction replaces the retired Gemini Flash model', async (t) => {
+  const previousModel = process.env.GEMINI_MODEL;
+  process.env.GEMINI_MODEL = 'gemini-2.0-flash';
+  t.after(() => {
+    if (previousModel === undefined) delete process.env.GEMINI_MODEL;
+    else process.env.GEMINI_MODEL = previousModel;
+  });
+  const fetch = mockProvider(t, async () => providerResponse({ clinical_intake: { symptoms: ['cough'] } }));
+
+  await processClinicalIntake({ text: 'મને ઉધરસ છે.', selectedLanguage: 'gu' });
+  assert.equal(new URL(fetch.mock.calls[0].arguments[0]).pathname, '/v1beta/models/gemini-3.6-flash:generateContent');
+});
+
 test('provider normalized fields determine confidence rather than fallback vocabulary', async (t) => {
   mockProvider(t, async () => providerResponse({ clinical_intake: { chief_complaint: 'ear pain', symptoms: ['ear pain'] } }));
   const result = await processClinicalIntake({ text: 'My ear hurts', selectedLanguage: 'en' });
   assert.deepEqual(result.clinical_intake.symptoms, ['ear pain']);
   assert.equal(result.provenance.structured_fields, 'AI_EXTRACTED');
   assert.ok(result.confidence.symptoms > 0);
+});
+
+test('the semantic extractor gets code-mixed speech verbatim with independent language hints', async (t) => {
+  const statement = 'நேற்றிலிருந்து என் வலது காதில் buzzing இருக்கு.';
+  const fetch = mockProvider(t, async () => providerResponse({
+    clinical_intake: { chief_complaint: 'buzzing in right ear', symptoms: ['buzzing in right ear'], duration: 'since yesterday' },
+  }));
+  const result = await processClinicalIntake({ text: statement, selectedLanguage: 'en', inputMode: 'VOICE', transcriptSource: 'BROWSER_TRANSCRIPT' });
+
+  const [endpoint, request] = fetch.mock.calls[0].arguments;
+  const body = JSON.parse(request.body);
+  assert.equal(new URL(endpoint).search, '');
+  assert.equal(request.headers['x-goog-api-key'], 'unit-test-key');
+  assert.match(body.systemInstruction.parts[0].text, /any language, dialect, or script/);
+  assert.deepEqual(JSON.parse(body.contents[0].parts[0].text), { statement, selected_language: 'en', detected_language: 'ta' });
+  assert.equal(result.transcript.text, statement);
+  assert.equal(result.clinical_intake.chief_complaint, 'buzzing in right ear');
+  assert.deepEqual(result.clinical_intake.symptoms, ['buzzing in right ear']);
+  assert.equal(result.provenance.structured_fields, 'AI_EXTRACTED');
 });
 
 test('clinical extraction failures and malformed shapes use deterministic fallback', async (t) => {

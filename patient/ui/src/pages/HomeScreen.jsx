@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -19,10 +20,12 @@ import { patientApi } from '../services/patientApi';
 import { isLiveConsultation } from '../utils/encounterState';
 import { QRScannerModal } from '../components/QRScannerModal';
 import { LabPermissionModal } from '../components/LabPermissionModal';
+import { patientLocale, reportTypeLabel } from '../utils/patientLabels';
 import { StatusBadge } from '../components/StatusBadge';
 import './HomeScreen.css';
 
 export function HomeScreen() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const { patient, activeEncounter } = usePatient();
@@ -40,7 +43,7 @@ export function HomeScreen() {
 
   useEffect(() => {
     if (!location.state?.labAccessGranted) return;
-    setAccessGrantedMessage('Limited laboratory access has been granted. The laboratory can now process only this visit and the selected report request.');
+    setAccessGrantedMessage('homeScreen.labAccessGranted');
     navigate(location.pathname, { replace: true, state: null });
     const timer = window.setTimeout(() => setAccessGrantedMessage(''), 7000);
     return () => window.clearTimeout(timer);
@@ -60,8 +63,8 @@ export function HomeScreen() {
       ]);
       setReports(reps.slice(0, 3));
       setLabGrants(grants);
-    } catch (err) {
-      setLoadError(err.message || 'Your records could not be loaded. Please try again.');
+    } catch {
+      setLoadError('homeScreen.loadFailed');
     } finally {
       setLoading(false);
     }
@@ -83,8 +86,8 @@ export function HomeScreen() {
     try {
       const resolved = await patientApi.resolveCode(manualCode.trim());
       handleCodeResolved(resolved);
-    } catch (err) {
-      setManualError(err.message);
+    } catch {
+      setManualError('providerScanFailed');
     } finally {
       setIsSubmitting(false);
     }
@@ -101,7 +104,7 @@ export function HomeScreen() {
     setSelectedLabEntity(null);
     setIsScannerOpen(false);
     setManualCode('');
-    setAccessGrantedMessage('Limited laboratory access has been granted. Your report request has been sent to the laboratory.');
+    setAccessGrantedMessage('homeScreen.labRequestSent');
   };
 
   const activeGrant = labGrants.find((g) => g.status === 'ACTIVE');
@@ -111,27 +114,27 @@ export function HomeScreen() {
       {accessGrantedMessage && (
         <div role="status" className="info-banner success" style={{ marginBottom: 18, display: 'flex', alignItems: 'center', gap: 8, padding: '12px 14px', borderRadius: 10, color: 'var(--teal-900)', backgroundColor: 'var(--teal-50)', border: '1px solid var(--teal-200)' }}>
           <ShieldCheck size={18} />
-          <span>{accessGrantedMessage}</span>
+          <span>{t(accessGrantedMessage)}</span>
         </div>
       )}
       {/* Patient Welcome Card */}
       <div className="home-welcome page-heading">
         <div className="home-welcome-meta">
-          <span className="home-patient-id">ID: {patient.patient_identifier}</span>
-          <span className="home-ownership"><ShieldCheck size={14} /> Self-Owned Health Record</span>
+          <span className="home-patient-id">{t('homeScreen.id')}{' '}{patient.patient_identifier}</span>
+          <span className="home-ownership"><ShieldCheck size={14} />{' '}{t('homeScreen.ownership')}</span>
         </div>
-        <span className="page-eyebrow">Your personal health space</span>
+        <span className="page-eyebrow">{t('homeScreen.eyebrow')}</span>
         <h1>
-          Namaste, {patient.name.split(' ')[0]}
+          {t('homeScreen.greeting')}{' '}{patient.name.split(' ')[0]}
         </h1>
         <p>
-          Connect with your doctor, describe symptoms in your language, and keep your health records close.
+          {t('homeScreen.intro')}
         </p>
         {activeEncounter?.status === 'OPEN' && (
           <button className="btn btn-outline-teal home-resume" onClick={() => isLiveConsultation(activeEncounter)
             ? navigate('/waiting')
             : navigate('/intake', { state: { doctor: { id: activeEncounter.doctor_id, name: activeEncounter.doctor_name, qr_code_id: activeEncounter.doctor_code }, visitType: activeEncounter.visit_type } })}>
-            <Activity size={16} /> {isLiveConsultation(activeEncounter) ? 'Return to your active visit' : 'Complete your intake to join the queue'} <ArrowRight size={16} />
+            <Activity size={16} /> {isLiveConsultation(activeEncounter) ? t('homeScreen.returnToVisit') : t('homeScreen.completeIntake')} <ArrowRight size={16} />
           </button>
         )}
       </div>
@@ -158,7 +161,7 @@ export function HomeScreen() {
               <div style={{ flex: 1 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span className="status-pill active" style={{ fontSize: '0.68rem', padding: '2px 6px' }}>
-                    Lab Visit Active
+                    {t('homeScreen.labActive')}
                   </span>
                   <span style={{ fontSize: '0.72rem', color: 'var(--teal-800)', fontFamily: 'var(--font-mono)' }}>
                     {activeGrant.laboratory_code}
@@ -168,7 +171,7 @@ export function HomeScreen() {
                   {activeGrant.laboratory_name}
                 </div>
                 <p style={{ fontSize: '0.75rem', color: 'var(--teal-800)', margin: 0 }}>
-                  Specimen analysis in progress. Lab access expires immediately upon report publication.
+                  {t('homeScreen.labProgress')}
                 </p>
               </div>
             </div>
@@ -198,10 +201,10 @@ export function HomeScreen() {
             </div>
 
             <h3 style={{ fontSize: '1.25rem', color: 'var(--navy-900)', marginBottom: 6 }}>
-              Visiting a Clinic or Laboratory?
+              {t('homeScreen.scanTitle')}
             </h3>
             <p style={{ fontSize: '0.88rem', color: 'var(--slate-600)', marginBottom: 18 }}>
-              Scan the QR code at the doctor’s reception desk or diagnostic center.
+              {t('homeScreen.scanDescription')}
             </p>
 
             <button
@@ -210,7 +213,7 @@ export function HomeScreen() {
               style={{ marginBottom: 16 }}
             >
               <QrCode size={20} />
-              Scan Reception QR
+              {t('homeScreen.scan')}
             </button>
 
             {/* Fallback Manual Code Entry */}
@@ -220,14 +223,14 @@ export function HomeScreen() {
               marginTop: 6,
             }}>
               <span style={{ fontSize: '0.78rem', color: 'var(--slate-500)', display: 'block', marginBottom: 10 }}>
-                or enter Clinic / Lab code manually:
+                {t('homeScreen.manual')}
               </span>
 
               <form className="home-code-form" onSubmit={handleManualSubmit}>
                 <input
                   type="text"
-                  aria-label="Clinic or laboratory code"
-                  placeholder="e.g. DOC-409 or LAB-808"
+                  aria-label={t('homeScreen.manualLabel')}
+                  placeholder={t('homeScreen.manualExample')}
                   value={manualCode}
                   onChange={(e) => setManualCode(e.target.value)}
                   style={{
@@ -241,7 +244,7 @@ export function HomeScreen() {
                   }}
                 />
                 <button type="submit" disabled={isSubmitting || !manualCode.trim()} className="btn btn-secondary" style={{ padding: '10px 18px' }}>
-                  {isSubmitting ? 'Checking…' : 'Continue'}
+                  {isSubmitting ? t('homeScreen.checking') : t('homeScreen.continue')}
                 </button>
               </form>
 
@@ -256,7 +259,7 @@ export function HomeScreen() {
                   justifyContent: 'center',
                 }}>
                   <AlertCircle size={14} />
-                  <span>{manualError}</span>
+                  <span>{t(manualError)}</span>
                 </div>
               )}
             </div>
@@ -266,7 +269,7 @@ export function HomeScreen() {
         {/* Column 2: Published Diagnostic Reports Preview */}
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <h3 style={{ fontSize: '1.05rem', color: 'var(--navy-900)' }}>My Published Reports</h3>
+            <h3 style={{ fontSize: '1.05rem', color: 'var(--navy-900)' }}>{t('homeScreen.published')}</h3>
             <button
               onClick={() => navigate('/reports')}
               style={{
@@ -281,20 +284,20 @@ export function HomeScreen() {
                 gap: 4,
               }}
             >
-              View All
+              {t('homeScreen.viewAll')}
               <ChevronRight size={14} />
             </button>
           </div>
 
           {loading ? (
-            <div className="v-card page-state" role="status"><Activity size={26} /><p>Loading your published records…</p></div>
+            <div className="v-card page-state" role="status"><Activity size={26} /><p>{t('homeScreen.loading')}</p></div>
           ) : loadError ? (
-            <div className="v-card page-state page-state-error" role="alert"><AlertCircle size={26} /><p>{loadError}</p><button className="btn btn-secondary" onClick={loadHomeData}>Try again</button></div>
+            <div className="v-card page-state page-state-error" role="alert"><AlertCircle size={26} /><p>{t(loadError)}</p><button className="btn btn-secondary" onClick={loadHomeData}>{t('homeScreen.retry')}</button></div>
           ) : reports.length === 0 ? (
             <div className="v-card" style={{ padding: 28, textAlign: 'center', color: 'var(--slate-500)' }}>
               <FileText size={36} style={{ margin: '0 auto 10px auto', opacity: 0.5 }} />
-              <h4 style={{ fontSize: '0.95rem', color: 'var(--navy-900)', marginBottom: 4 }}>No Published Reports Yet</h4>
-              <p style={{ fontSize: '0.84rem' }}>When an accredited lab publishes your CBC report, it appears here automatically.</p>
+              <h4 style={{ fontSize: '0.95rem', color: 'var(--navy-900)', marginBottom: 4 }}>{t('homeScreen.empty')}</h4>
+              <p style={{ fontSize: '0.84rem' }}>{t('homeScreen.whenPublished')}</p>
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -327,11 +330,11 @@ export function HomeScreen() {
                     </div>
                     <div>
                       <div className="record-card-heading" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <strong style={{ fontSize: '0.94rem', color: 'var(--navy-900)' }}>{rep.test_type}</strong>
+                        <strong style={{ fontSize: '0.94rem', color: 'var(--navy-900)' }}>{reportTypeLabel(t, rep.test_type)}</strong>
                         <StatusBadge status={rep.status} />
                       </div>
                       <div style={{ fontSize: '0.76rem', color: 'var(--slate-500)', marginTop: 2 }}>
-                        {rep.laboratory_name} • {new Date(rep.published_at || rep.created_at).toLocaleDateString()}
+                        {rep.laboratory_name} • {new Date(rep.published_at || rep.created_at).toLocaleDateString(patientLocale())}
                       </div>
                     </div>
                   </div>
@@ -355,10 +358,10 @@ export function HomeScreen() {
             <ShieldCheck size={20} color="var(--teal-600)" style={{ flexShrink: 0, marginTop: 2 }} />
             <div>
               <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--navy-900)', marginBottom: 2 }}>
-                Patient-Owned Health Data
+                {t('homeScreen.ownedData')}
               </div>
               <p style={{ fontSize: '0.78rem', color: 'var(--slate-600)', margin: 0, lineHeight: 1.45 }}>
-                Your clinical records and reports are stored under your personal control. Visiting doctors only receive temporary access with your explicit permission.
+                {t('homeScreen.ownedDataDetails')}
               </p>
             </div>
           </div>

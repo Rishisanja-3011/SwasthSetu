@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { QrCode, FileText, Clock, MessageSquareHeart, Activity } from 'lucide-react';
@@ -7,6 +8,7 @@ import './BottomNav.css';
 import { useMediBotIntro } from '../context/MediBotIntroContext';
 
 export function BottomNav() {
+  const { t } = useTranslation();
   const { activeEncounter } = usePatient();
   const location = useLocation();
   const { triggerMediBotIntro } = useMediBotIntro();
@@ -18,14 +20,14 @@ export function BottomNav() {
   };
 
   return (
-    <nav className="patient-bottom-nav" aria-label="Patient navigation">
+    <nav className="patient-bottom-nav" aria-label={t('patientNav')}>
       <NavLink
         to="/"
         className={({ isActive }) => `nav-tab-item ${isActive ? 'active' : ''}`}
         end
       >
         <QrCode className="nav-tab-icon" />
-        <span>Scan / Home</span>
+        <span>{t('home')}</span>
       </NavLink>
 
       <NavLink
@@ -33,7 +35,7 @@ export function BottomNav() {
         className={({ isActive }) => `nav-tab-item ${isActive ? 'active' : ''}`}
       >
         <FileText className="nav-tab-icon" />
-        <span>My Reports</span>
+        <span>{t('reports')}</span>
       </NavLink>
 
       <NavLink
@@ -41,7 +43,7 @@ export function BottomNav() {
         className={({ isActive }) => `nav-tab-item ${isActive ? 'active' : ''}`}
       >
         <Clock className="nav-tab-icon" />
-        <span>Timeline</span>
+        <span>{t('timeline')}</span>
       </NavLink>
 
       <NavLink
@@ -50,12 +52,12 @@ export function BottomNav() {
         className={({ isActive }) => `nav-tab-item ${isActive ? 'active' : ''}`}
       >
         <MessageSquareHeart className="nav-tab-icon" />
-        <span>Assistant</span>
+        <span>{t('assistant')}</span>
       </NavLink>
       {isLiveConsultation(activeEncounter) && (
         <NavLink to="/waiting" className={({ isActive }) => `nav-tab-item ${isActive ? 'active' : ''}`}>
           <Activity className="nav-tab-icon" />
-          <span>Consultation</span>
+          <span>{t('consultation')}</span>
         </NavLink>
       )}
     </nav>

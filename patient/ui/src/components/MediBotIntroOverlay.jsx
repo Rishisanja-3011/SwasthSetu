@@ -1,7 +1,9 @@
+import { Trans, useTranslation } from 'react-i18next';
 import React, { useEffect, useState } from 'react';
 import './MediBotIntroOverlay.css';
 
 export default function MediBotIntroOverlay({ isRevealing = false, onSkip }) {
+  const { t } = useTranslation();
   const [reducedMotion, setReducedMotion] = useState(false);
 
   useEffect(() => {
@@ -23,7 +25,7 @@ export default function MediBotIntroOverlay({ isRevealing = false, onSkip }) {
   }, [onSkip]);
 
   return (
-    <div className={`medibot-intro-overlay ${isRevealing ? 'is-revealing' : ''} ${reducedMotion ? 'reduced-motion' : ''}`} role="dialog" aria-modal="true" aria-label="Meet MediBot introduction">
+    <div className={`medibot-intro-overlay ${isRevealing ? 'is-revealing' : ''} ${reducedMotion ? 'reduced-motion' : ''}`} role="dialog" aria-modal="true" aria-label={t('mediBotIntroOverlay.intro')}>
       <div className="medibot-intro-backdrop" aria-hidden="true">
         <div className="medibot-intro-center-glow" />
         <div className="medibot-intro-ambient-arc arc-tl" />
@@ -42,10 +44,10 @@ export default function MediBotIntroOverlay({ isRevealing = false, onSkip }) {
           </div>
         </div>
         <div className="medibot-intro-text-group">
-          <div className="medibot-intro-pill"><span className="medibot-intro-pill-dot" />Healthcare Assistant</div>
-          <h1 className="medibot-intro-title">Meet <span className="medibot-intro-name">MediBot</span></h1>
-          <p className="medibot-intro-subtitle">Your healthcare information assistant</p>
-          <div className="medibot-intro-dots" aria-label="Opening assistant"><span /><span /><span /></div>
+          <div className="medibot-intro-pill"><span className="medibot-intro-pill-dot" />{t('mediBotIntroOverlay.badge')}</div>
+          <h1 className="medibot-intro-title"><Trans i18nKey="mediBotIntroOverlay.meetTitle" components={{ bot: <span className="medibot-intro-name" /> }} /></h1>
+          <p className="medibot-intro-subtitle">{t('mediBotIntroOverlay.tagline')}</p>
+          <div className="medibot-intro-dots" aria-label={t('mediBotIntroOverlay.opening')}><span /><span /><span /></div>
         </div>
       </div>
     </div>

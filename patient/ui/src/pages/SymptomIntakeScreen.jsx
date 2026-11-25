@@ -1,21 +1,18 @@
+import { useTranslation } from 'react-i18next';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Mic, MicOff, Type, Sparkles, AlertCircle, ArrowLeft, FastForward, Globe,
+  Mic, MicOff, Type, Sparkles, AlertCircle, ArrowLeft, FastForward, Globe, RotateCcw,
 } from 'lucide-react';
 import { patientApi } from '../services/patientApi';
+import { startAzureIntakeSpeech } from '../services/azureIntakeSpeech';
+import { intakeLanguages as LANGUAGES } from '../services/intakeLanguages';
 import { usePatient } from '../context/PatientContext';
 import TypewriterGuidance from '../components/TypewriterGuidance';
 import './SymptomIntakeScreen.css';
 
-const LANGUAGES = [
-  { code: 'gu', speechCode: 'gu-IN', name: 'Gujarati (ગુજરાતી)', sample: 'મને ત્રણ દિવસથી ખૂબ જ કમજોરી લાગે છે અને ચક્કર પણ આવે છે.' },
-  { code: 'hi', speechCode: 'hi-IN', name: 'Hindi (हिंदी)', sample: 'मुझे दो दिन से हल्का बुखार और शरीर में दर्द है।' },
-  { code: 'mr', speechCode: 'mr-IN', name: 'Marathi (मराठी)', sample: 'मला कालपासून ताप आणि अंगदुखी होत आहे.' },
-  { code: 'en', speechCode: 'en-IN', name: 'English', sample: 'I have had weakness and dizziness for the past 3 days.' },
-];
-
 export function SymptomIntakeScreen() {
+  const { t, i18n } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const { updateActiveEncounter } = usePatient();
@@ -24,8 +21,13 @@ export function SymptomIntakeScreen() {
   const doctorAccessGranted = location.state?.doctorAccessGranted || false;
 
   const [inputMode, setInputMode] = useState('voice');
-  const [selectedLanguage, setSelectedLanguage] = useState(LANGUAGES[0]);
+  const [selectedLanguage, setSelectedLanguage] = useState(() => LANGUAGES.find((entry) => entry.code === i18n.resolvedLanguage) || LANGUAGES[0]);
+  const [manualVoice, setManualVoice] = useState(true);
+  const [automaticRecording, setAutomaticRecording] = useState(false);
+  const [detectedLanguage, setDetectedLanguage] = useState('');
+  const [isConnecting, setIsConnecting] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
+  const [hasStoppedRecording, setHasStoppedRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [transcript, setTranscript] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
@@ -37,8 +39,11 @@ export function SymptomIntakeScreen() {
   const [isStructuring, setIsStructuring] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
+  const azureConnectionRef = useRef(null);
+  const azureSpeechRef = useRef(null);
   const recorderRef = useRef(null);
   const recognitionRef = useRef(null);
+  const recognitionStopTimerRef = useRef(null);
   const streamRef = useRef(null);
   const recordingSessionRef = useRef(0);
   const pendingMicrophoneRef = useRef(false);
@@ -63,25 +68,94 @@ export function SymptomIntakeScreen() {
   useEffect(() => () => {
     recordingSessionRef.current += 1;
     pendingMicrophoneRef.current = false;
-    recognitionRef.current?.stop?.();
+    azureConnectionRef.current?.abort();
+    clearTimeout(recognitionStopTimerRef.current);
+    recognitionRef.current?.abort?.();
     if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
     streamRef.current?.getTracks?.().forEach((track) => track.stop());
   }, []);
 
   if (!doctor) return null;
 
+  const finishBrowserStop = () => {
+    if (!recorderRef.current && !recognitionRef.current) setIsStopping(false);
+  };
+
+  const markAutomaticSpeechInterrupted = (hasFinalTranscript) => {
+    setInterimTranscript('');
+    setManualVoice(true);
+    if (hasFinalTranscript) {
+      setHasStoppedRecording(true);
+      setErrorMessage('symptomIntakeScreen.autoInterrupted');
+    } else {
+      setErrorMessage('symptomIntakeScreen.autoUnavailable');
+    }
+  };
+
+  const startAutomaticVoice = async (isCurrentSession) => {
+    const controller = new AbortController();
+    const languageLengths = new Map();
+    azureConnectionRef.current = controller;
+    setIsConnecting(true);
+    const fail = (hasFinalTranscript = false) => {
+      if (!isCurrentSession()) return;
+      controller.abort();
+      azureConnectionRef.current = null;
+      azureSpeechRef.current = null;
+      setIsConnecting(false);
+      setIsRecording(false);
+      setIsStopping(false);
+      markAutomaticSpeechInterrupted(hasFinalTranscript);
+    };
+
+    try {
+      const speech = await startAzureIntakeSpeech({
+        languages: LANGUAGES.map((language) => language.speechCode),
+        signal: controller.signal,
+        onPartial: (text) => {
+          if (isCurrentSession()) setInterimTranscript(text);
+        },
+        onFinal: (text, locale) => {
+          if (!isCurrentSession()) return;
+          setTranscript((current) => [current, text].filter(Boolean).join(' '));
+          setInterimTranscript('');
+          const code = LANGUAGES.find((language) => language.speechCode === locale)?.code;
+          if (code) {
+            languageLengths.set(code, (languageLengths.get(code) ?? 0) + text.length);
+            const dominant = [...languageLengths].sort((first, second) => second[1] - first[1])[0][0];
+            setDetectedLanguage(dominant);
+          }
+        },
+        onFailure: fail,
+      });
+      if (!isCurrentSession() || controller.signal.aborted) return;
+      azureSpeechRef.current = speech;
+      setIsConnecting(false);
+      setIsRecording(true);
+    } catch {
+      if (!controller.signal.aborted) fail();
+    }
+  };
+
   const handleStartVoice = async () => {
-    if (isRecording || isStopping || isStructuring || pendingMicrophoneRef.current) return;
+    if (isConnecting || isRecording || isStopping || isStructuring || pendingMicrophoneRef.current || azureConnectionRef.current) return;
     const session = ++recordingSessionRef.current;
     const isCurrentSession = () => session === recordingSessionRef.current;
-    const audioChunks = [];
-    pendingMicrophoneRef.current = true;
     setErrorMessage('');
     setMicDenied(false);
     setSpeechUnavailable(false);
     setTranscript('');
     setInterimTranscript('');
     setAudioBlob(null);
+    setDetectedLanguage('');
+    setAutomaticRecording(!manualVoice);
+    if (!manualVoice) {
+      await startAutomaticVoice(isCurrentSession);
+      return;
+    }
+
+    const audioChunks = [];
+    pendingMicrophoneRef.current = true;
     setIsRecording(true);
 
     try {
@@ -104,9 +178,9 @@ export function SymptomIntakeScreen() {
           if (!isCurrentSession()) return;
           const blob = new Blob(audioChunks, { type });
           setAudioBlob(blob.size ? blob : null);
-          setIsStopping(false);
           recorderRef.current = null;
           if (streamRef.current === stream) streamRef.current = null;
+          finishBrowserStop();
         };
         recorder.start();
       }
@@ -116,7 +190,7 @@ export function SymptomIntakeScreen() {
       streamRef.current = null;
       recorderRef.current = null;
       setMicDenied(true);
-      setErrorMessage('Microphone access was not available. If browser speech recognition works, you can still submit its transcript or switch to text.');
+      setErrorMessage('symptomIntakeScreen.microphoneUnavailable');
     }
     if (!isCurrentSession()) return;
     pendingMicrophoneRef.current = false;
@@ -130,14 +204,16 @@ export function SymptomIntakeScreen() {
         recognition.interimResults = true;
         recognition.onresult = (event) => {
           if (!isCurrentSession()) return;
-          let finalText = '';
-          let interimText = '';
+          const finalParts = [];
+          const interimParts = [];
           for (let index = 0; index < event.results.length; index += 1) {
-            if (event.results[index].isFinal) finalText += event.results[index][0].transcript;
-            else interimText += event.results[index][0].transcript;
+            const part = event.results[index][0].transcript.trim();
+            if (!part) continue;
+            if (event.results[index].isFinal) finalParts.push(part);
+            else interimParts.push(part);
           }
-          setTranscript(finalText);
-          setInterimTranscript(interimText);
+          setTranscript(finalParts.join(' '));
+          setInterimTranscript(interimParts.join(' '));
         };
         recognition.onerror = (event) => {
           if (!isCurrentSession()) return;
@@ -146,8 +222,11 @@ export function SymptomIntakeScreen() {
         };
         recognition.onend = () => {
           if (!isCurrentSession()) return;
+          clearTimeout(recognitionStopTimerRef.current);
           recognitionRef.current = null;
+          setInterimTranscript('');
           if (!recorderRef.current) setIsRecording(false);
+          finishBrowserStop();
         };
         recognitionRef.current = recognition;
         recognition.start();
@@ -160,28 +239,79 @@ export function SymptomIntakeScreen() {
     }
     if (!recorderRef.current && !recognitionRef.current) {
       setIsRecording(false);
-      setErrorMessage('Voice capture is unavailable in this browser. Please use Text Input to continue.');
+      setErrorMessage('symptomIntakeScreen.voiceUnavailable');
     }
   };
 
-  const handleStopVoice = () => {
+  const handleStopVoice = async () => {
+    if (isRecording) setHasStoppedRecording(true);
+    if (azureSpeechRef.current) {
+      const speech = azureSpeechRef.current;
+      const session = recordingSessionRef.current;
+      setIsRecording(false);
+      setIsStopping(true);
+      try {
+        const hasFinalTranscript = await speech.stop();
+        if (session === recordingSessionRef.current && !hasFinalTranscript) {
+          setErrorMessage('symptomIntakeScreen.noSpeech');
+        }
+      } catch {
+        if (session === recordingSessionRef.current) {
+          markAutomaticSpeechInterrupted(speech.hasFinalTranscript);
+        }
+      } finally {
+        if (session === recordingSessionRef.current) {
+          azureSpeechRef.current = null;
+          azureConnectionRef.current = null;
+          setIsStopping(false);
+          setInterimTranscript('');
+        }
+      }
+      return;
+    }
+    if (azureConnectionRef.current) {
+      recordingSessionRef.current += 1;
+      azureConnectionRef.current.abort();
+      azureConnectionRef.current = null;
+      setIsConnecting(false);
+      setTranscript('');
+      setInterimTranscript('');
+      setDetectedLanguage('');
+      return;
+    }
     if (pendingMicrophoneRef.current) {
       recordingSessionRef.current += 1;
       pendingMicrophoneRef.current = false;
     }
-    recognitionRef.current?.stop?.();
-    recognitionRef.current = null;
+    const recognition = recognitionRef.current;
     const recorder = recorderRef.current;
-    setIsStopping(Boolean(recorder && recorder.state === 'recording'));
-    if (recorder?.state === 'recording') recorder.stop();
-    streamRef.current?.getTracks?.().forEach((track) => track.stop());
-    streamRef.current = null;
+    setIsStopping(Boolean(recognition || recorder?.state === 'recording'));
     setIsRecording(false);
+    if (recognition) {
+      const finishRecognition = () => {
+        if (recognitionRef.current !== recognition) return;
+        recognitionRef.current = null;
+        recognition.onresult = null;
+        recognition.onend = null;
+        recognition.onerror = null;
+        recognition.abort();
+        setInterimTranscript('');
+        finishBrowserStop();
+      };
+      recognitionStopTimerRef.current = setTimeout(finishRecognition, 3000);
+      try {
+        recognition.stop();
+      } catch {
+        clearTimeout(recognitionStopTimerRef.current);
+        finishRecognition();
+      }
+    }
+    if (recorder?.state === 'recording') recorder.stop();
   };
 
   const handleModeChange = (mode) => {
     if (isStopping || isStructuring) return;
-    if (isRecording) handleStopVoice();
+    if (isRecording || isConnecting) handleStopVoice();
     setInputMode(mode);
     setErrorMessage('');
   };
@@ -189,14 +319,14 @@ export function SymptomIntakeScreen() {
   const getEncounter = async () => patientApi.createEncounter({ doctor, visitType });
 
   const handleProcessIntake = async () => {
-    if (isRecording || isStopping || isStructuring) return;
+    if (isConnecting || isRecording || isStopping || isStructuring) return;
     const text = inputMode === 'text' ? textInput : transcript;
     if (inputMode === 'text' && !text.trim()) {
-      setErrorMessage('Please type your original statement before continuing.');
+      setErrorMessage('symptomIntakeScreen.typeRequired');
       return;
     }
     if (inputMode === 'voice' && !text.trim() && !audioBlob?.size) {
-      setErrorMessage('Please record or transcribe your statement before continuing.');
+      setErrorMessage('symptomIntakeScreen.recordRequired');
       return;
     }
 
@@ -208,10 +338,11 @@ export function SymptomIntakeScreen() {
         ? await patientApi.processTextIntake({ encounterId: encounter.id, language: selectedLanguage.code, text })
         : await patientApi.processVoiceIntake({
           encounterId: encounter.id,
-          language: selectedLanguage.code,
+          language: automaticRecording ? 'auto' : selectedLanguage.code,
+          detectedLanguage: automaticRecording ? detectedLanguage : undefined,
           browserTranscript: text,
           transcriptReliable: Boolean(text.trim()),
-          audioBlob,
+          audioBlob: text.trim() ? null : audioBlob,
         });
       navigate('/intake-review', {
         state: {
@@ -224,7 +355,7 @@ export function SymptomIntakeScreen() {
         },
       });
     } catch (error) {
-      setErrorMessage(error.message || 'We could not prepare this intake. Nothing was submitted to the doctor.');
+      setErrorMessage('symptomIntakeScreen.prepareFailed');
     } finally {
       setIsStructuring(false);
     }
@@ -240,34 +371,42 @@ export function SymptomIntakeScreen() {
       updateActiveEncounter({ ...encounter, ...confirmed.encounter, intake: confirmed.intake });
       navigate('/waiting', { replace: true });
     } catch (error) {
-      setErrorMessage(error.message || 'We could not join the waiting room. Please try again.');
+      setErrorMessage('symptomIntakeScreen.joinFailed');
     } finally {
       setIsStructuring(false);
     }
   };
 
+  const exampleLanguage = inputMode === 'voice' && !manualVoice
+    ? LANGUAGES.find((entry) => entry.code === i18n.resolvedLanguage) || selectedLanguage
+    : selectedLanguage;
+  const recognizedLanguage = LANGUAGES.find((entry) => entry.code === detectedLanguage);
+  const liveTranscript = [transcript, interimTranscript].filter(Boolean).join(' ');
+  const voiceIsActive = isRecording || isConnecting;
+  const canReviewRecording = Boolean(transcript.trim() || audioBlob?.size);
+
   return (
     <div className="fade-in page-centered-container symptom-intake" style={{ maxWidth: 720, padding: '8px 0' }}>
       <button onClick={() => navigate('/visit-type', { state: { doctor } })} className="btn btn-secondary" style={{ padding: '6px 12px', fontSize: '0.8rem', marginBottom: 16 }}>
-        <ArrowLeft size={14} /> Back
+        <ArrowLeft size={14} />{' '}{t('symptomIntakeScreen.back')}
       </button>
 
       <div className="page-heading intake-heading" style={{ textAlign: 'center', marginBottom: 20 }}>
-        <span className="page-eyebrow">Your voice. Your words. Your care.</span>
+        <span className="page-eyebrow">{t('symptomIntakeScreen.eyebrow')}</span>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 6 }}>
-          <span className="status-pill active" style={{ fontSize: '0.7rem' }}>{visitType === 'NEW' ? 'Mandatory Intake' : 'Optional Intake'}</span>
+          <span className="status-pill active" style={{ fontSize: '0.7rem' }}>{visitType === 'NEW' ? t('symptomIntakeScreen.mandatory') : t('symptomIntakeScreen.optional')}</span>
           <span style={{ fontSize: '0.78rem', color: 'var(--slate-500)', fontFamily: 'var(--font-mono)' }}>{doctor.name}</span>
         </div>
-        <h2 style={{ fontSize: '1.45rem', color: 'var(--navy-900)', marginBottom: 4 }}>Describe Your Symptoms</h2>
+        <h2 style={{ fontSize: '1.45rem', color: 'var(--navy-900)', marginBottom: 4 }}>{t('symptomIntakeScreen.title')}</h2>
         <p style={{ fontSize: '0.86rem', color: 'var(--slate-600)' }}>
-          Speak or type naturally. Your original statement is kept unchanged, then you review every normalized field before submission.
+          {t('symptomIntakeScreen.description')}
         </p>
       </div>
 
-      <div className="intake-mode-switch" role="group" aria-label="Symptom input method">
+      <div className="intake-mode-switch" role="group" aria-label={t('symptomIntakeScreen.method')}>
         {[
-          ['voice', <Mic size={18} />, 'Voice Input'],
-          ['text', <Type size={18} />, 'Text Input'],
+          ['voice', <Mic size={18} />, t('symptomIntakeScreen.voiceInput')],
+          ['text', <Type size={18} />, t('symptomIntakeScreen.textInput')],
         ].map(([mode, icon, label]) => (
           <button key={mode} type="button" aria-pressed={inputMode === mode} disabled={isStopping || isStructuring} onClick={() => handleModeChange(mode)}>
             {icon} {label}
@@ -275,51 +414,73 @@ export function SymptomIntakeScreen() {
         ))}
       </div>
 
-      <div style={{ marginBottom: 16 }}>
+      {(inputMode === 'text' || manualVoice) && <div style={{ marginBottom: 16 }}>
         <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--slate-600)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-          <Globe size={14} /> Preferred language (a recognition hint, not a restriction)
+          <Globe size={14} />{' '}{t('symptomIntakeScreen.languageHint')}
         </label>
-        <div className="intake-languages" role="group" aria-label="Preferred recognition language">
+        <div className="intake-languages" role="group" aria-label={t('symptomIntakeScreen.recognitionLanguage')}>
           {LANGUAGES.map((language) => (
-            <button key={language.code} type="button" aria-pressed={selectedLanguage.code === language.code} disabled={isRecording || isStopping || isStructuring} onClick={() => setSelectedLanguage(language)}>
+            <button key={language.code} lang={language.code} type="button" aria-pressed={selectedLanguage.code === language.code} disabled={isRecording || isStopping || isStructuring} onClick={() => setSelectedLanguage(language)}>
               {language.name}
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {inputMode === 'voice' ? (
         <div>
-          <div className={`v-card intake-voice-card ${isRecording ? 'is-recording' : ''}`}>
-            <button type="button" className="intake-mic-button" aria-label={isRecording ? 'Stop recording symptoms' : 'Start recording symptoms'} onClick={isRecording ? handleStopVoice : handleStartVoice} disabled={isStructuring || isStopping}>
-              {isRecording ? <MicOff size={40} /> : <Mic size={42} />}
+          <div className="intake-speech-settings">
+            {!manualVoice && <span>{t('symptomIntakeScreen.autoLanguage')}</span>}
+            <button type="button" className="btn btn-secondary" disabled={voiceIsActive || isStopping || isStructuring} onClick={() => {
+              setManualVoice((current) => !current);
+              setErrorMessage('');
+            }}>
+              {t(manualVoice ? 'symptomIntakeScreen.useAuto' : 'symptomIntakeScreen.useManual')}
             </button>
-            <h4 role="status" style={{ fontSize: '1.1rem', color: 'var(--navy-900)', marginBottom: 4 }}>{isRecording ? `Recording (${recordingSeconds}s)...` : isStopping ? 'Finishing recording…' : 'Tap to Speak Symptoms'}</h4>
+          </div>
+          <div className={`v-card intake-voice-card ${isRecording ? 'is-recording' : ''}`}>
+            <button type="button" className="intake-mic-button" aria-label={voiceIsActive ? t('symptomIntakeScreen.stopRecording') : t('symptomIntakeScreen.startRecording')} onClick={voiceIsActive ? handleStopVoice : handleStartVoice} disabled={isStructuring || isStopping}>
+              {voiceIsActive ? <MicOff size={40} /> : <Mic size={42} />}
+            </button>
+            <h4 role="status" style={{ fontSize: '1.1rem', color: 'var(--navy-900)', marginBottom: 4 }}>{isConnecting ? t('symptomIntakeScreen.connecting') : isRecording ? t('symptomIntakeScreen.recording', { seconds: recordingSeconds }) : isStopping ? t('symptomIntakeScreen.finishing') : t('symptomIntakeScreen.speak')}</h4>
             {isRecording && <div className="intake-wave" aria-hidden="true">{Array.from({ length: 7 }, (_, index) => <span key={index} style={{ animationDelay: `${index * .12}s` }} />)}</div>}
             <p style={{ fontSize: '0.84rem', color: 'var(--slate-500)', maxWidth: 430, margin: '0 auto' }}>
-               {isRecording ? 'Tap again when finished. The server will use the browser transcript when reliable, otherwise it will transcribe the audio.' : <><span>Example: “{selectedLanguage.sample}”</span><span className="typewriter-guidance-container"><TypewriterGuidance active /></span></>}
+               {isRecording ? t(manualVoice ? 'symptomIntakeScreen.recordingHelp' : 'symptomIntakeScreen.liveHelp') : <><span>{t('symptomIntakeScreen.example')}: <q lang={exampleLanguage.code}>{exampleLanguage.sample}</q></span><span className="typewriter-guidance-container"><TypewriterGuidance key={t('symptomIntakeScreen.guidance')} message={t('symptomIntakeScreen.guidance')} /></span></>}
             </p>
-            {(micDenied || speechUnavailable) && <div style={{ marginTop: 14, color: '#9a3412', fontSize: '0.8rem' }}><AlertCircle size={15} style={{ verticalAlign: 'middle', marginRight: 4 }} />Browser support is limited; a recorded audio file can still use server transcription when configured.</div>}
-            {audioBlob?.size > 0 && !isRecording && !isStopping && <p className="intake-recording-ready" role="status">Audio captured. Ready for your review.</p>}
+            {(micDenied || speechUnavailable) && <div style={{ marginTop: 14, color: '#9a3412', fontSize: '0.8rem' }}><AlertCircle size={15} style={{ verticalAlign: 'middle', marginRight: 4 }} />{t('symptomIntakeScreen.limitedSupport')}</div>}
+            {(audioBlob?.size > 0 || (automaticRecording && transcript)) && !voiceIsActive && !isStopping && <p className="intake-recording-ready" role="status">{t('symptomIntakeScreen.captured')}</p>}
           </div>
-          {(transcript || interimTranscript) && <div className="v-card" style={{ padding: 16, marginBottom: 20, backgroundColor: 'var(--slate-50)' }}><span className="provenance-tag patient">{transcript ? 'PATIENT_SPOKEN_TRANSCRIPT' : 'TRANSCRIPT_IN_PROGRESS'}</span><p style={{ fontSize: '0.94rem', color: 'var(--navy-900)', fontStyle: 'italic', lineHeight: 1.5, marginTop: 8 }}>&quot;{transcript || interimTranscript}&quot;</p>{!transcript && <p style={{ fontSize: '0.74rem', color: 'var(--slate-500)', marginTop: 7 }}>Only final browser speech segments are submitted as a transcript.</p>}</div>}
-          <button type="button" className="btn btn-primary btn-block btn-lg" disabled={isStructuring || isRecording || isStopping || (!transcript.trim() && !audioBlob?.size)} onClick={handleProcessIntake}>
-            <Sparkles size={18} /> {isStructuring ? 'Preparing review...' : 'Review Structured Intake'}
-          </button>
+          {liveTranscript && (
+            <div className="v-card" style={{ padding: 16, marginBottom: 20, backgroundColor: 'var(--slate-50)' }}>
+              <span className="provenance-tag patient">{t(voiceIsActive || isStopping ? 'symptomIntakeScreen.transcribing' : 'symptomIntakeScreen.transcript')}</span>
+              {recognizedLanguage && <span className="intake-detected-language" lang={recognizedLanguage.code}>{recognizedLanguage.name}</span>}
+              <p style={{ fontSize: '0.94rem', color: 'var(--navy-900)', fontStyle: 'italic', lineHeight: 1.5, marginTop: 8 }}>&quot;{liveTranscript}&quot;</p>
+            </div>
+          )}
+          <div className="intake-recording-actions">
+            <button type="button" className="btn btn-primary btn-block btn-lg" disabled={isStructuring || voiceIsActive || isStopping || !canReviewRecording} onClick={handleProcessIntake}>
+              <Sparkles size={18} /> {isStructuring ? t('symptomIntakeScreen.preparing') : t('symptomIntakeScreen.review')}
+            </button>
+            {!voiceIsActive && !isStopping && (hasStoppedRecording || canReviewRecording) && (
+              <button type="button" className="btn btn-secondary btn-block" disabled={isStructuring} onClick={handleStartVoice}>
+                <RotateCcw size={16} /> {t('symptomIntakeScreen.recordAgain')}
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         <div>
           <div className="v-card" style={{ padding: 18, marginBottom: 20 }}>
-            <label htmlFor="original-statement" style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--navy-900)', display: 'block', marginBottom: 8 }}>Your original statement</label>
-            <textarea id="original-statement" rows={5} value={textInput} disabled={isStructuring} onChange={(event) => setTextInput(event.target.value)} placeholder="Describe what you are experiencing, in any supported language..." style={{ width: '100%', padding: '12px 14px', borderRadius: 10, border: '1px solid var(--border-medium)', fontFamily: 'var(--font-sans)', fontSize: '0.94rem', lineHeight: 1.5, resize: 'vertical' }} />
+            <label htmlFor="original-statement" style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--navy-900)', display: 'block', marginBottom: 8 }}>{t('symptomIntakeScreen.statement')}</label>
+            <textarea id="original-statement" rows={5} value={textInput} disabled={isStructuring} onChange={(event) => setTextInput(event.target.value)} placeholder={t('symptomIntakeScreen.placeholder')} style={{ width: '100%', padding: '12px 14px', borderRadius: 10, border: '1px solid var(--border-medium)', fontFamily: 'var(--font-sans)', fontSize: '0.94rem', lineHeight: 1.5, resize: 'vertical' }} />
           </div>
-          <button type="button" className="btn btn-primary btn-block btn-lg" disabled={isStructuring || isStopping || !textInput.trim()} onClick={handleProcessIntake}><Sparkles size={18} /> {isStructuring ? 'Preparing review...' : 'Structure & Review Symptoms'}</button>
+          <button type="button" className="btn btn-primary btn-block btn-lg" disabled={isStructuring || isStopping || !textInput.trim()} onClick={handleProcessIntake}><Sparkles size={18} /> {isStructuring ? t('symptomIntakeScreen.preparingText') : t('symptomIntakeScreen.structure')}</button>
         </div>
       )}
 
-      {errorMessage && <div role="alert" style={{ marginTop: 14, padding: '12px 14px', borderRadius: 10, backgroundColor: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412', fontSize: '0.84rem' }}><AlertCircle size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />{errorMessage}</div>}
+      {errorMessage && <div role="alert" style={{ marginTop: 14, padding: '12px 14px', borderRadius: 10, backgroundColor: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412', fontSize: '0.84rem' }}><AlertCircle size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />{t(errorMessage)}</div>}
 
-      {visitType === 'REVISITING' && <div style={{ textAlign: 'center', marginTop: 18, borderTop: '1px solid var(--border-subtle)', paddingTop: 16 }}><p style={{ fontSize: '0.8rem', color: 'var(--slate-500)', marginBottom: 8 }}>No new symptoms to report?</p><button type="button" className="btn btn-secondary btn-block" disabled={isStructuring} onClick={handleSkipForRevisiting}><FastForward size={16} /> Skip intake and join queue</button></div>}
+      {visitType === 'REVISITING' && <div style={{ textAlign: 'center', marginTop: 18, borderTop: '1px solid var(--border-subtle)', paddingTop: 16 }}><p style={{ fontSize: '0.8rem', color: 'var(--slate-500)', marginBottom: 8 }}>{t('symptomIntakeScreen.noNew')}</p><button type="button" className="btn btn-secondary btn-block" disabled={isStructuring} onClick={handleSkipForRevisiting}><FastForward size={16} />{' '}{t('symptomIntakeScreen.skip')}</button></div>}
     </div>
   );
 }

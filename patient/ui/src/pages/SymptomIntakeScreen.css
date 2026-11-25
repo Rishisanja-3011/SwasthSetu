@@ -2,7 +2,7 @@
 .intake-mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px; margin-bottom: 22px; background: var(--surface-inset); box-shadow: var(--neo-inset-sm); border-radius: 16px; }
 .intake-mode-switch button { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 13px 8px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--slate-600); font-weight: 700; cursor: pointer; }
 .intake-mode-switch button[aria-pressed="true"] { background: var(--surface-raised); box-shadow: var(--shadow-sm); color: var(--teal-700); border-color: white; }
-.intake-languages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.intake-languages { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .intake-languages button { padding: 12px 8px; border: 1px solid var(--border-medium); border-radius: 12px; background: white; color: var(--slate-700); font-size: .8rem; cursor: pointer; }
 .intake-languages button[aria-pressed="true"] { border-color: var(--teal-600); background: var(--teal-50); color: var(--teal-800); box-shadow: var(--neo-inset-sm); font-weight: 700; }
 .intake-voice-card { text-align: center; padding: 36px 20px; margin: 22px 0; }
@@ -20,3 +20,25 @@
 .typewriter-text { color: var(--teal-700); font-weight: 600; }
 .typewriter-cursor { width: 2px; height: 1.1em; margin-left: 3px; background: var(--teal-600); animation: typewriterBlink .9s infinite; }
 @keyframes typewriterBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+.intake-recording-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.intake-speech-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--slate-600);
+  font-size: 0.8rem;
+}
+
+.intake-detected-language {
+  margin-inline-start: 8px;
+  color: var(--slate-600);
+  font-size: 0.8rem;
+}

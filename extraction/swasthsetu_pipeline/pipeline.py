@@ -236,8 +236,10 @@ def _run_extraction(raw_text: str) -> tuple:
 
     cleaned   = clean_pdf_text(raw_text)
     patient   = extract_patient_context(cleaned)
-    tests     = parse_cbc(cleaned)
+    duplicate_markers = set()
+    tests     = parse_cbc(cleaned, duplicate_markers)
     coverage  = check_cbc_coverage(tests)
+    coverage["duplicate_markers"] = sorted(set(coverage["duplicate_markers"]) | duplicate_markers)
     validation = validate_report(patient=patient, tests=tests)
 
     plausibility = None

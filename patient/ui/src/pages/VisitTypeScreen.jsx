@@ -1,8 +1,10 @@
+import { useTranslation } from 'react-i18next';
 import React, { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { UserPlus, UserCheck, Shield, AlertCircle, ArrowLeft } from 'lucide-react';
 
 export function VisitTypeScreen() {
+  const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -37,15 +39,15 @@ export function VisitTypeScreen() {
         className="btn btn-secondary"
         style={{ padding: '6px 12px', fontSize: '0.8rem', marginBottom: 16 }}
       >
-        <ArrowLeft size={14} /> Back
+        <ArrowLeft size={14} />{' '}{t('visitTypeScreen.back')}
       </button>
 
       <div style={{ textAlign: 'center', marginBottom: 24 }}>
         <h2 style={{ fontSize: '1.45rem', color: 'var(--navy-900)', marginBottom: 6 }}>
-          Why are you visiting today?
+          {t('visitTypeScreen.title')}
         </h2>
         <p style={{ fontSize: '0.88rem', color: 'var(--slate-600)' }}>
-          Visiting <strong>{doctor.name}</strong> • Choose your consultation type
+          {t('visitTypeScreen.visiting', { doctor: doctor.name })}
         </p>
       </div>
 
@@ -87,18 +89,18 @@ export function VisitTypeScreen() {
 
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                <h3 style={{ fontSize: '1.15rem', color: 'var(--navy-900)' }}>NEW CONSULTATION</h3>
+                <h3 style={{ fontSize: '1.15rem', color: 'var(--navy-900)' }}>{t('visitTypeScreen.newVisit')}</h3>
                 <span className="status-pill active" style={{ fontSize: '0.68rem', padding: '2px 6px' }}>
-                  Intake Mandatory
+                  {t('visitTypeScreen.intakeRequired')}
                 </span>
               </div>
               <p style={{ fontSize: '0.86rem', color: 'var(--slate-600)', marginBottom: 8 }}>
-                First time seeing this doctor or discussing a new medical problem.
+                {t('visitTypeScreen.newDescription')}
               </p>
               <div style={{ fontSize: '0.78rem', color: 'var(--teal-800)', backgroundColor: 'var(--teal-50)', padding: '6px 10px', borderRadius: 8 }}>
-                ✓ Voice/text symptom description required
+                {t('visitTypeScreen.describeSymptoms')}
                 <br />
-                🔒 Prior records & notes remain locked from this doctor
+                {t('visitTypeScreen.recordsPrivate')}
               </div>
             </div>
           </div>
@@ -141,18 +143,18 @@ export function VisitTypeScreen() {
 
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                <h3 style={{ fontSize: '1.15rem', color: 'var(--navy-900)' }}>REVISITING</h3>
+                <h3 style={{ fontSize: '1.15rem', color: 'var(--navy-900)' }}>{t('visitTypeScreen.followUp')}</h3>
                 <span className="status-pill low" style={{ fontSize: '0.68rem', padding: '2px 6px' }}>
-                  Intake Optional
+                  {t('visitTypeScreen.intakeOptional')}
                 </span>
               </div>
               <p style={{ fontSize: '0.86rem', color: 'var(--slate-600)', marginBottom: 8 }}>
-                Follow-up visit. I have consulted {doctor.name} before.
+                {t('visitTypeScreen.followUpDescription', { doctor: doctor.name })}
               </p>
               <div style={{ fontSize: '0.78rem', color: 'var(--blue-800)', backgroundColor: 'var(--blue-50)', padding: '6px 10px', borderRadius: 8 }}>
-                ✓ Symptom description is optional (can skip)
+                {t('visitTypeScreen.maySkip')}
                 <br />
-                📋 Unlocks your prior notes by Dr. Mehta & published blood reports while consultation is open
+                {t('visitTypeScreen.followUpAccess')}
               </div>
             </div>
           </div>
@@ -161,7 +163,7 @@ export function VisitTypeScreen() {
 
       <div style={{ textAlign: 'center', padding: '12px 16px', backgroundColor: '#f8fafc', borderRadius: 10, fontSize: '0.78rem', color: 'var(--slate-500)' }}>
         <Shield size={14} style={{ display: 'inline', marginRight: 4, verticalAlign: 'middle' }} />
-        Doctor access is bounded strictly to this consultation and terminates when consultation ends.
+        {t('visitTypeScreen.accessExpires')}
       </div>
     </div>
   );

@@ -244,6 +244,7 @@ _S6_AGE = re.compile(
     r"\bAge\s*:?\s*(\d+)\b",
     re.IGNORECASE,
 )
+_AGE_NUMBER_ONLY = re.compile(r"^\s*Age\s*:\s*(\d+)\s*$", re.IGNORECASE | re.MULTILINE)
 _S6_SEX = re.compile(
     r"\b(?:Sex|Gender)\s*:?\s*" + _SEX_PATTERN + r"\b",
     re.IGNORECASE,
@@ -330,6 +331,10 @@ def extract_patient_context(cleaned_text: str) -> dict:
     if ma:
         age_v = ma.group(1)
         age_u = ma.group(2)
+    else:
+        bare_age = _AGE_NUMBER_ONLY.search(cleaned_text)
+        if bare_age:
+            age_v, age_u = bare_age.group(1), "years"
     if ms:
         sex_v = ms.group(1)
     if age_v or sex_v:

@@ -5,11 +5,12 @@ const REPOSITORY_ROOT = path.resolve(__dirname, '../../../../');
 const BRIDGE_PATH = path.join(REPOSITORY_ROOT, 'extraction', 'bridge.py');
 const EXTRACTION_TIMEOUT_MS = Number(process.env.EXTRACTION_TIMEOUT_MS || 180000);
 
-function runExtraction(filePath) {
+function runExtraction(filePath, orderType) {
   return new Promise((resolve, reject) => {
     const executable = process.env.PYTHON_EXECUTABLE
       || (process.platform === 'win32' ? 'python' : 'python3');
-    const child = spawn(executable, [BRIDGE_PATH, filePath], {
+    const args = orderType ? [BRIDGE_PATH, filePath, orderType] : [BRIDGE_PATH, filePath];
+    const child = spawn(executable, args, {
       cwd: REPOSITORY_ROOT,
       env: { ...process.env, PYTHONPATH: REPOSITORY_ROOT },
       stdio: ['ignore', 'pipe', 'pipe'],

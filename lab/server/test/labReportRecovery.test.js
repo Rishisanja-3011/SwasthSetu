@@ -32,7 +32,7 @@ test('report recovery preserves originals, isolates review items and enforces pu
   const laboratory = await models.Laboratory.create({ user_id: userId, name: 'Test Laboratory', qr_code_id: 'LAB-TEST' });
   await models.Laboratory.create({ user_id: otherUserId, name: 'Other Laboratory', qr_code_id: 'LAB-OTHER' });
   const patient = await models.Patient.create({ user_id: patientUserId, name: 'Synthetic Patient', age: 30, gender: 'Female', phone: '+919900009999', patient_identifier: 'PT-TEST' });
-  const grant = await models.LabAccessGrant.create({ laboratory_id: laboratory._id, patient_id: patient._id });
+  const grant = await models.LabAccessGrant.create({ laboratory_id: laboratory._id, patient_id: patient._id, requested_test_type: 'HEMOGLOBIN' });
   const app = express();
   app.use(express.json());
   app.use('/api/lab', labRouter);
@@ -52,7 +52,7 @@ test('report recovery preserves originals, isolates review items and enforces pu
     patient: { name: 'Demo Kabir Shah', patient_identifier: 'PXDEMO005', age: 56, age_value: 56, age_unit: 'years', sex: 'male' },
     tests: [], validation: { status: 'PARTIAL' }, coverage: { status: 'INCOMPLETE' }, review_required: true, publish_blocking_reasons: ['COVERAGE_INCOMPLETE'],
   };
-  t.mock.method(runner, 'runExtraction', async () => {
+  const mockExtraction = t.mock.method(runner, 'runExtraction', async () => {
     if (extraction instanceof Error) throw extraction;
     return extraction;
   });
@@ -61,6 +61,9 @@ test('report recovery preserves originals, isolates review items and enforces pu
   assert.equal(upload.data.report.status, 'NEEDS_REVIEW');
   assert.ok(upload.data.report.publish_blocking_reasons.includes('PATIENT_IDENTITY_MISMATCH'));
   assert.equal(upload.data.report.extraction_identity_check.status, 'MISMATCH');
+  assert.deepEqual(upload.data.observations, []);
+  assert.equal(upload.data.extraction.patient, null);
+  assert.equal(upload.data.report.extraction_identity_check.mismatches[0].observed, undefined);
   assert.equal(
     upload.data.report.extraction_identity_check.mismatches.some((item) => item.field === 'patient_identifier' && 'expected' in item),
     false,
@@ -89,30 +92,40 @@ test('report recovery preserves originals, isolates review items and enforces pu
   assert.equal(stillReview.status, 200);
   assert.equal(stillReview.data.report.status, 'NEEDS_REVIEW');
   assert.equal(stillReview.data.report.workflow_revision, 1);
+  assert.ok(stillReview.data.report.publish_blocking_reasons.includes('PATIENT_IDENTITY_UNVERIFIED'));
   assert.equal((await request(`lab/report/${reportId}/publish`, 'POST', { workflow_revision: 1 })).status, 409);
   extraction = {
     patient: { name: 'Synthetic Patient', patient_identifier: 'PT-TEST', age: 30, age_value: 30, age_unit: 'years', sex: 'female' },
-    tests: [{ raw_name: 'Hemoglobin', canonical_name: 'Hemoglobin', value: 13, unit: 'g/dL', reference_parsed: { parsed: true, min: 12, max: 16 }, status: 'NORMAL', needs_review: false }],
-    validation: { status: 'VALID' }, coverage: { status: 'COMPLETE' }, review_required: false,
+    tests: [{ raw_name: 'Hemoglobin', canonical_name: 'hemoglobin', value: 13, unit: 'g/dL', accepted_units: ['g/dL'], needs_review: true }],
+    validation: { status: 'PARTIAL', issues: [{ type: 'TEST_DATA_INVALID', test: 'hemoglobin', message: 'Hemoglobin: reference range is missing.' }] },
+    order_check: { status: 'COMPLETE' },
   };
   const replaced = await request(`lab/report/${reportId}/replace`, 'POST', { ...replaceBody, workflow_revision: 1 });
   assert.equal(replaced.status, 200);
-  assert.equal(replaced.data.report.status, 'PROCESSING');
+  assert.equal(replaced.data.report.status, 'NEEDS_REVIEW');
   assert.equal(replaced.data.observations.length, 1);
   assert.equal(replaced.data.report.workflow_revision, 2);
   assert.equal(replaced.data.report.extraction_identity_check.status, 'MATCHED');
   assert.equal(replaced.data.report.publish_blocking_reasons.includes('PATIENT_IDENTITY_MISMATCH'), false);
+  assert.equal(replaced.data.report.extraction_issues[0].message, 'Hemoglobin: reference range is missing.');
   assert.equal(await models.DiagnosticReport.countDocuments({ lab_access_grant_id: grant._id }), 1);
   assert.equal(await models.ReportRevision.countDocuments({ report_id: reportId }), 2);
   assert.equal(await models.Notification.countDocuments(), 0);
   const archived = await models.ReportRevision.findOne({ report_id: reportId, workflow_revision: 0 });
   assert.equal(archived.original_file.sha256, original.sha256);
   assert.match(await fs.readFile(path.join(storage, archived.original_file.storage_key), 'utf8'), /incomplete/);
+  const correctionPath = `lab/observation/${replaced.data.observations[0]._id}`;
+  assert.equal((await request(correctionPath, 'PUT', { edit_reason: 'Checked source' })).status, 400);
+  assert.equal((await request(correctionPath, 'PUT', { unit: 'kg', reference_low: 12, reference_high: 16, edit_reason: 'Checked source' })).status, 400);
+  const verified = await request(correctionPath, 'PUT', { reference_low: 12, reference_high: 16, edit_reason: 'Verified range against source PDF' });
+  assert.equal(verified.status, 200);
+  assert.equal(verified.data.report.extraction_validation.status, 'VALID');
+  assert.deepEqual(verified.data.report.extraction_issues, []);
   dashboard = await request(`lab/dashboard/${laboratory.id}`);
   assert.equal(dashboard.data.metrics.needsReviewCount, 0);
   assert.equal(dashboard.data.metrics.processingCount, 1);
 
-  const published = await request(`lab/report/${reportId}/publish`, 'POST', { workflow_revision: 2 });
+  const published = await request(`lab/report/${reportId}/publish`, 'POST', { workflow_revision: 3 });
   assert.equal(published.status, 200);
   assert.equal((await models.LabAccessGrant.findById(grant._id)).status, 'EXPIRED');
   const patientReports = await request('patient/reports', 'GET', undefined, patientUserId, 'PATIENT');
@@ -156,4 +169,28 @@ test('report recovery preserves originals, isolates review items and enforces pu
   assert.equal(uploadedAgain.status, 201);
   assert.notEqual(uploadedAgain.data.report._id, failedReportId);
   assert.equal(String((await models.LabAccessGrant.findById(nextGrant._id)).report_id), uploadedAgain.data.report._id);
+
+  // Exercise the document parser and order checks through the real upload route.
+  mockExtraction.mock.restore();
+  const demoPdf = await fs.readFile(path.resolve(__dirname, '../../ui/public/demo-reports/demo-cbc-normal.pdf'));
+  const demoUpload = { ...pdf('demo-cbc-normal'), file_base64: demoPdf.toString('base64') };
+  const wrongPatient = await request(`lab/report/${uploadedAgain.data.report._id}/replace`, 'POST', {
+    ...demoUpload, workflow_revision: 0,
+  });
+  assert.equal(wrongPatient.status, 200);
+  assert.deepEqual(wrongPatient.data.observations, []);
+  assert.ok(wrongPatient.data.report.extraction_issues.some(({ message }) => message === 'Patient name on the PDF does not match this visit.'));
+  assert.equal((await request(`lab/report/${uploadedAgain.data.report._id}/publish`, 'POST', { workflow_revision: 1 })).status, 409);
+
+  const demoPatient = await models.Patient.create({
+    user_id: new mongoose.Types.ObjectId(), name: 'Demo Normal Patient', age: 34, gender: 'Male',
+    phone: '+919900000001', patient_identifier: 'PXDEMO001',
+  });
+  const plateletGrant = await models.LabAccessGrant.create({
+    laboratory_id: laboratory._id, patient_id: demoPatient._id, requested_test_type: 'PLATELET_COUNT',
+  });
+  const plateletUpload = await request('lab/upload-report', 'POST', { ...demoUpload, grant_id: plateletGrant.id });
+  assert.equal(plateletUpload.status, 201);
+  assert.equal(plateletUpload.data.report.status, 'PROCESSING');
+  assert.deepEqual(plateletUpload.data.observations.map((observation) => observation.test_name_normalized), ['platelets']);
 });

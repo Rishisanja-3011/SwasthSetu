@@ -1,6 +1,9 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
+import { statusLabel } from '../utils/patientLabels';
 
 export function StatusBadge({ status, label, icon: Icon, className = '' }) {
+  const { t } = useTranslation();
   const normStatus = (status || '').toLowerCase();
 
   const getStyleClass = () => {
@@ -31,7 +34,7 @@ export function StatusBadge({ status, label, icon: Icon, className = '' }) {
     }
   };
 
-  const displayText = label || (status ? status.replace(/_/g, ' ') : 'UNKNOWN');
+  const displayText = label || statusLabel(t, status);
 
   return (
     <span className={`status-pill ${getStyleClass()} ${className}`}>

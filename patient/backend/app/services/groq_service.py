@@ -11,9 +11,9 @@ class GroqService:
 
     def _client(self):
         if self.client is None:
-            if not settings.groq_api_key:
+            if not settings.groq_api_key.strip():
                 raise RuntimeError("MediBot AI provider is not configured.")
-            self.client = Groq(api_key=settings.groq_api_key)
+            self.client = Groq(api_key=settings.groq_api_key.strip())
         return self.client
 
     def generate_response(self, question: str, history: list):

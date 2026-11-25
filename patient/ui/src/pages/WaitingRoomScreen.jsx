@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -15,6 +16,7 @@ import { usePatient } from '../context/PatientContext';
 import { patientApi } from '../services/patientApi';
 
 export function WaitingRoomScreen() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { activeEncounter, clearEncounter } = usePatient();
 
@@ -37,19 +39,22 @@ export function WaitingRoomScreen() {
   };
 
   const handleEndConsultation = async () => {
-    if (!window.confirm('End this consultation? The doctor access boundary will close.')) return;
+    if (!window.confirm(t('waitingRoomScreen.confirmEnd'))) return;
     setEnding(true);
     try {
       await patientApi.endEncounter(activeEncounter.id);
       clearEncounter();
       navigate('/');
-    } catch (error) {
-      window.alert(error.message || 'Could not end the consultation.');
+    } catch {
+      window.alert(t('waitingRoomScreen.endFailed'));
+
     } finally {
       setEnding(false);
     }
   };
 
+  const doctor = activeEncounter.doctor_name || t('waitingRoomScreen.doctor');
+  const visitLabel = t(activeEncounter.visit_type === 'REVISITING' ? 'waitingRoomScreen.followUp' : 'waitingRoomScreen.newVisit');
   const isCompleted = currentStep === 'CONSULTATION_COMPLETED';
   const patientsAhead = activeEncounter.patients_ahead !== undefined ? activeEncounter.patients_ahead : (activeEncounter.queue_number > 1 ? activeEncounter.queue_number - 1 : 0);
   const queueNumber = activeEncounter.queue_number || (patientsAhead + 1);
@@ -70,13 +75,13 @@ export function WaitingRoomScreen() {
           display: 'inline-block',
           marginBottom: 8,
         }}>
-          Encounter ID: {activeEncounter.id.slice(-6).toUpperCase()} • {activeEncounter.visit_type}
+          {t('waitingRoomScreen.encounter')}{' '}{activeEncounter.id.slice(-6).toUpperCase()} • {visitLabel}
         </span>
         <h2 style={{ fontSize: '1.4rem', color: 'var(--navy-900)', marginBottom: 4 }}>
-          {activeEncounter.doctor_name}
+          {doctor}
         </h2>
         <p style={{ fontSize: '0.84rem', color: 'var(--slate-600)' }}>
-          {activeEncounter.clinic_name} • Cabin 2
+          {activeEncounter.clinic_name}{' '}{t('waitingRoomScreen.room')}
         </p>
       </div>
 
@@ -96,7 +101,7 @@ export function WaitingRoomScreen() {
               boxShadow: '0 6px 18px rgba(10, 37, 64, 0.12)',
             }}>
               <span style={{ fontSize: '0.78rem', color: '#93c5fd', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                Current Queue Position
+                {t('waitingRoomScreen.position')}
               </span>
               <div style={{ fontSize: '2.8rem', fontWeight: 800, lineHeight: 1.1, margin: '4px 0' }}>
                 #{queueNumber}
@@ -115,15 +120,15 @@ export function WaitingRoomScreen() {
                 color: isNext ? '#6ee7b7' : '#e0e7ff',
               }}>
                 <Users size={14} />
-                <span>{isNext ? "You're next" : `${patientsAhead} patient${patientsAhead > 1 ? 's' : ''} ahead of you`}</span>
+                <span>{isNext ? t('waitingRoomScreen.next') : t('waitingRoomScreen.ahead', { count: patientsAhead })}</span>
               </div>
 
               <div style={{ fontSize: '0.84rem', color: '#cbd5e1' }}>
-                Estimated wait: <strong>{activeEncounter.estimated_wait || (isNext ? '< 5 minutes' : `${patientsAhead * 5}–${(patientsAhead + 1) * 5} minutes`)}</strong>
+                {t('waitingRoomScreen.wait')}{' '}<strong>{activeEncounter.estimated_wait || (isNext ? t('waitingRoomScreen.shortWait') : t('waitingRoomScreen.waitRange', { min: patientsAhead * 5, max: (patientsAhead + 1) * 5 }))}</strong>
               </div>
 
               <p style={{ fontSize: '0.78rem', color: '#94a3b8', marginTop: 4, marginBottom: 0 }}>
-                {activeEncounter.wait_message || (isNext ? 'Please stay nearby.' : "Please stay nearby. We'll notify you when it's your turn.")}
+                {activeEncounter.wait_message || (isNext ? t('waitingRoomScreen.stayNearby') : t('waitingRoomScreen.waitNotification'))}
               </p>
             </div>
           )}
@@ -151,10 +156,10 @@ export function WaitingRoomScreen() {
                 <Clock size={32} />
               </div>
               <h3 style={{ fontSize: '1.25rem', color: 'var(--navy-900)', marginBottom: 6 }}>
-                You're in the Queue
+                {t('waitingRoomScreen.inQueue')}
               </h3>
               <p style={{ fontSize: '0.88rem', color: 'var(--slate-600)', maxWidth: 360, margin: '0 auto' }}>
-                Your structured intake has been submitted. Dr. Mehta will open your chart shortly.
+                {t('waitingRoomScreen.submitted', { doctor })}
               </p>
             </div>
           )}
@@ -182,10 +187,10 @@ export function WaitingRoomScreen() {
                 <Eye size={32} />
               </div>
               <h3 style={{ fontSize: '1.25rem', color: 'var(--navy-900)', marginBottom: 6 }}>
-                Dr. Mehta is reviewing your symptoms
+                {t('waitingRoomScreen.reviewing', { doctor })}
               </h3>
               <p style={{ fontSize: '0.88rem', color: 'var(--blue-900)', maxWidth: 360, margin: '0 auto' }}>
-                Doctor has opened your intake chart and is reviewing your chief complaint and symptoms. Please wait...
+                {t('waitingRoomScreen.doctorReviewingDetails')}
               </p>
             </div>
           )}
@@ -213,10 +218,10 @@ export function WaitingRoomScreen() {
                 <Stethoscope size={32} />
               </div>
               <h3 style={{ fontSize: '1.25rem', color: 'var(--navy-900)', marginBottom: 6 }}>
-                Your consultation has started
+                {t('waitingRoomScreen.started')}
               </h3>
               <p style={{ fontSize: '0.88rem', color: 'var(--teal-900)', maxWidth: 360, margin: '0 auto' }}>
-                Dr. Mehta is ready for you. Please proceed towards the consultation room.
+                {t('waitingRoomScreen.ready', { doctor })}
               </p>
             </div>
           )}
@@ -257,13 +262,13 @@ export function WaitingRoomScreen() {
                 display: 'inline-block',
                 marginBottom: 8,
               }}>
-                🔔 IT'S YOUR TURN
+                {t('waitingRoomScreen.yourTurn')}
               </span>
               <h2 style={{ fontSize: '1.6rem', color: '#064e3b', marginBottom: 6 }}>
-                It's your turn — please come in
+                {t('waitingRoomScreen.comeIn')}
               </h2>
               <p style={{ fontSize: '0.94rem', color: '#065f46', fontWeight: 600, maxWidth: 360, margin: '0 auto' }}>
-                Dr. Mehta is ready to see you in Cabin 2. Please enter now.
+                {t('waitingRoomScreen.enterNow', { doctor })}
               </p>
             </div>
           )}
@@ -292,10 +297,10 @@ export function WaitingRoomScreen() {
               </div>
 
               <h3 style={{ fontSize: '1.35rem', color: 'var(--navy-900)', marginBottom: 6 }}>
-                Consultation completed
+                {t('waitingRoomScreen.completed')}
               </h3>
               <p style={{ fontSize: '0.88rem', color: 'var(--slate-600)', marginBottom: 18 }}>
-                Your consultation with Dr. Mehta has ended. All notes and findings have been securely saved.
+                {t('waitingRoomScreen.saved', { doctor })}
               </p>
 
               {/* Retention & Deletion Transparency (Section 8) */}
@@ -312,17 +317,17 @@ export function WaitingRoomScreen() {
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.82rem', color: '#059669', fontWeight: 600 }}>
                   <FileCheck size={18} />
-                  <span>Retained: Confirmed intake, transcript, and doctor consultation notes</span>
+                  <span>{t('waitingRoomScreen.kept')}</span>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.82rem', color: '#dc2626', fontWeight: 600 }}>
                   <Trash2 size={18} />
-                  <span>Deleted: Raw voice audio permanently deleted (Zero storage retained)</span>
+                  <span>{t('waitingRoomScreen.deleted')}</span>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.82rem', color: 'var(--slate-600)' }}>
                   <ShieldCheck size={18} />
-                  <span>Bounded Access Terminated: Dr. Mehta's query access to this encounter is now sealed</span>
+                  <span>{t('waitingRoomScreen.accessEnded', { doctor })}</span>
                 </div>
               </div>
 
@@ -331,7 +336,7 @@ export function WaitingRoomScreen() {
                 className="btn btn-primary btn-block btn-lg"
                 onClick={handleFinishAndReturnHome}
               >
-                Return to Dashboard
+                {t('waitingRoomScreen.dashboard')}
               </button>
             </div>
           )}
@@ -344,20 +349,20 @@ export function WaitingRoomScreen() {
             <div className="v-card" style={{ padding: 18, marginBottom: 20 }}>
               <h4 style={{ fontSize: '0.92rem', color: 'var(--navy-900)', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <FileCheck size={18} color="var(--teal-600)" />
-                Your Confirmed Intake for Today
+                {t('waitingRoomScreen.confirmedIntake')}
               </h4>
               <div style={{ fontSize: '0.86rem', color: 'var(--slate-700)', lineHeight: 1.6 }}>
                 <div style={{ marginBottom: 6 }}>
-                  <span style={{ color: 'var(--slate-500)', fontSize: '0.78rem', display: 'block' }}>CHIEF COMPLAINT</span>
+                  <span style={{ color: 'var(--slate-500)', fontSize: '0.78rem', display: 'block' }}>{t('waitingRoomScreen.complaint')}</span>
                   <strong>{activeEncounter.intake.chief_complaint}</strong>
                 </div>
                 <div style={{ marginBottom: 6 }}>
-                  <span style={{ color: 'var(--slate-500)', fontSize: '0.78rem', display: 'block' }}>DURATION</span>
+                  <span style={{ color: 'var(--slate-500)', fontSize: '0.78rem', display: 'block' }}>{t('waitingRoomScreen.duration')}</span>
                   <span>{activeEncounter.intake.duration}</span>
                 </div>
                 {activeEncounter.intake.symptoms?.length > 0 && (
                   <div>
-                    <span style={{ color: 'var(--slate-500)', fontSize: '0.78rem', display: 'block' }}>REPORTED SYMPTOMS</span>
+                    <span style={{ color: 'var(--slate-500)', fontSize: '0.78rem', display: 'block' }}>{t('waitingRoomScreen.symptoms')}</span>
                     <span>{activeEncounter.intake.symptoms.join(', ')}</span>
                   </div>
                 )}
@@ -381,19 +386,19 @@ export function WaitingRoomScreen() {
               <ShieldCheck size={22} color="var(--teal-600)" style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
                 <strong style={{ fontSize: '0.84rem', color: 'var(--navy-900)', display: 'block', marginBottom: 2 }}>
-                  {activeEncounter.visit_type === 'REVISITING' ? 'Revisiting Consultation' : 'New Consultation'}
+                  {visitLabel}
                 </strong>
                 <p style={{ fontSize: '0.78rem', color: 'var(--slate-600)', margin: 0, lineHeight: 1.45 }}>
                   {activeEncounter.visit_type === 'REVISITING' && activeEncounter.doctor_access_granted
-                    ? "Dr. Mehta has bounded access to your prior notes & published reports while this encounter is OPEN."
-                    : "Prior notes and past reports remain locked. Dr. Mehta only sees today's intake."}
+                    ? t('waitingRoomScreen.followUpAccess', { doctor })
+                    : t('waitingRoomScreen.newVisitAccess', { doctor })}
                 </p>
               </div>
             </div>
           )}
           {!isCompleted && (
             <button type="button" className="btn btn-secondary btn-block" onClick={handleEndConsultation} disabled={ending}>
-              {ending ? 'Ending consultation…' : 'End consultation and return to dashboard'}
+              {ending ? t('waitingRoomScreen.ending') : t('waitingRoomScreen.end')}
             </button>
           )}
         </div>

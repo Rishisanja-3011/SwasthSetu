@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
@@ -17,13 +18,14 @@ import { AssistantScreen } from '../pages/AssistantScreen';
 import { LandingPage } from '../pages/LandingPage';
 
 function ProtectedRoute({ children }) {
+  const { t } = useTranslation();
   const { isAuthenticated, authLoading } = usePatient();
   const location = useLocation();
 
   if (authLoading) {
     return (
       <div style={{ textAlign: 'center', padding: '70px 20px', color: 'var(--slate-500)' }}>
-        Restoring your secure patient session...
+        {t('restoring')}
       </div>
     );
   }

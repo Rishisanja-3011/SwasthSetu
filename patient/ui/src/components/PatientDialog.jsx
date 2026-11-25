@@ -1,9 +1,11 @@
+import { useTranslation } from 'react-i18next';
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import './PatientDialog.css';
 
 export function PatientDialog({ title, onClose, children }) {
+  const { t } = useTranslation();
   const ref = useRef(null);
   useEffect(() => {
     const previousFocus = document.activeElement;
@@ -24,7 +26,7 @@ export function PatientDialog({ title, onClose, children }) {
     }}>
       <header className="patient-dialog-header">
         <h2 id="patient-dialog-title">{title}</h2>
-        <button type="button" className="patient-dialog-close" onClick={onClose} aria-label="Close dialog"><X size={21} /></button>
+        <button type="button" className="patient-dialog-close" onClick={onClose} aria-label={t('patientDialog.close')}><X size={21} /></button>
       </header>
       <div className="patient-dialog-body">{children}</div>
     </dialog>, document.body,

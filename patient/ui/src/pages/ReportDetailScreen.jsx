@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
@@ -16,10 +17,12 @@ import {
   Lock,
 } from 'lucide-react';
 import { patientApi } from '../services/patientApi';
+import { observationLabel, orderingDoctorLabel, patientLocale, reportTypeLabel, statusLabel } from '../utils/patientLabels';
 import { StatusBadge } from '../components/StatusBadge';
 import { OriginalPdfModal } from '../components/OriginalPdfModal';
 
 export function ReportDetailScreen() {
+  const { t } = useTranslation();
   const { reportId } = useParams();
   const navigate = useNavigate();
 
@@ -48,7 +51,7 @@ export function ReportDetailScreen() {
     return (
       <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--slate-500)' }}>
         <div style={{ display: 'inline-block', width: 28, height: 28, border: '3px solid var(--teal-200)', borderTopColor: 'var(--teal-600)', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
-        <p style={{ marginTop: 12, fontSize: '0.86rem' }}>Loading report findings...</p>
+        <p style={{ marginTop: 12, fontSize: '0.86rem' }}>{t('reportDetailScreen.loading')}</p>
       </div>
     );
   }
@@ -57,12 +60,12 @@ export function ReportDetailScreen() {
     return (
       <div className="v-card" style={{ padding: 30, textAlign: 'center' }}>
         <AlertCircle size={40} color="#dc2626" style={{ margin: '0 auto 12px auto' }} />
-        <h3 style={{ fontSize: '1.2rem', marginBottom: 6 }}>Report Not Found</h3>
+        <h3 style={{ fontSize: '1.2rem', marginBottom: 6 }}>{t('reportDetailScreen.missing')}</h3>
         <p style={{ fontSize: '0.86rem', color: 'var(--slate-600)', marginBottom: 16 }}>
-          Could not locate report #{reportId}.
+          {t('reportDetailScreen.missingId', { id: reportId })}
         </p>
         <button className="btn btn-primary" onClick={() => navigate('/reports')}>
-          Back to Reports List
+          {t('reportDetailScreen.backToList')}
         </button>
       </div>
     );
@@ -75,7 +78,7 @@ export function ReportDetailScreen() {
         className="btn btn-secondary"
         style={{ padding: '6px 12px', fontSize: '0.8rem', marginBottom: 16 }}
       >
-        <ArrowLeft size={14} /> Back to Reports
+        <ArrowLeft size={14} />{' '}{t('reportDetailScreen.back')}
       </button>
 
       {/* Report Header Card */}
@@ -83,7 +86,7 @@ export function ReportDetailScreen() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-              <h2 style={{ fontSize: '1.35rem', color: 'var(--navy-900)' }}>{report.test_type}</h2>
+              <h2 style={{ fontSize: '1.35rem', color: 'var(--navy-900)' }}>{reportTypeLabel(t, report.test_type)}</h2>
               <StatusBadge status={report.status} />
             </div>
             <div style={{ fontSize: '0.82rem', color: 'var(--teal-700)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -108,10 +111,10 @@ export function ReportDetailScreen() {
           color: 'var(--slate-600)',
           marginBottom: 16,
         }}>
-          <div><strong>Patient:</strong> {report.patient_name}</div>
-          <div><strong>Patient ID:</strong> {report.patient_identifier}</div>
-          <div><strong>Ordering:</strong> {report.ordering_doctor}</div>
-          <div><strong>Published:</strong> {new Date(report.published_at || report.created_at).toLocaleDateString()}</div>
+          <div><strong>{t('reportDetailScreen.patient')}</strong> {report.patient_name}</div>
+          <div><strong>{t('reportDetailScreen.patientId')}</strong> {report.patient_identifier}</div>
+          <div><strong>{t('reportDetailScreen.orderingDoctor')}</strong> {orderingDoctorLabel(t, report)}</div>
+          <div><strong>{t('reportDetailScreen.published')}</strong> {new Date(report.published_at || report.created_at).toLocaleDateString(patientLocale())}</div>
         </div>
 
         {/* View Original Laboratory PDF Action */}
@@ -123,7 +126,7 @@ export function ReportDetailScreen() {
             style={{ fontSize: '0.84rem' }}
           >
             <FileText size={16} />
-            View Preserved Original PDF
+            {t('reportDetailScreen.viewPdf')}
           </button>
         </div>
       </div>
@@ -132,10 +135,10 @@ export function ReportDetailScreen() {
       <div className="v-card" style={{ padding: '20px 18px', marginBottom: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <h3 style={{ fontSize: '1.1rem', color: 'var(--navy-900)' }}>
-            Structured CBC Results
+            {t('reportDetailScreen.results')}
           </h3>
           <span style={{ fontSize: '0.72rem', color: 'var(--slate-500)' }}>
-            {(report.observations || []).length} Verified Parameters
+            {(report.observations || []).length}{' '}{t('reportDetailScreen.verified')}
           </span>
         </div>
 
@@ -156,10 +159,10 @@ export function ReportDetailScreen() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div>
                     <strong style={{ fontSize: '0.94rem', color: 'var(--navy-900)', display: 'block' }}>
-                      {obs.test_name_normalized}
+                      {observationLabel(t, obs.test_name_normalized)}
                     </strong>
                     <span style={{ fontSize: '0.74rem', color: 'var(--slate-500)' }}>
-                      Ref: {obs.reference_low !== null ? `${obs.reference_low}–${obs.reference_high} ${obs.unit}` : 'Not Specified'}
+                      {t('reportDetailScreen.reference')}{' '}{obs.reference_low != null && obs.reference_high != null ? `${obs.reference_low}–${obs.reference_high} ${obs.unit}` : t('reportDetailScreen.unspecified')}
                     </span>
                   </div>
 
@@ -187,7 +190,7 @@ export function ReportDetailScreen() {
                         display: 'flex',
                         alignItems: 'center',
                       }}
-                      title="Explain this value"
+                      title={t('reportDetailScreen.explain')}
                     >
                       {isExpanded ? <ChevronUp size={16} /> : <HelpCircle size={16} />}
                     </button>
@@ -208,9 +211,17 @@ export function ReportDetailScreen() {
                     borderRadius: 8,
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--teal-700)', fontWeight: 700, marginBottom: 2 }}>
-                      <CheckCircle2 size={14} /> Deterministic Educational Interpretation:
+                      <CheckCircle2 size={14} />{' '}{t('reportDetailScreen.interpretation')}
                     </div>
-                    {obs.explanation || `Your ${obs.test_name_normalized} is ${obs.value} ${obs.unit} (Typical range: ${obs.reference_low}–${obs.reference_high} ${obs.unit}). This result is ${obs.flag}.`}
+
+                    {!patientLocale() && obs.explanation ? obs.explanation : (
+                      <>
+                        {t('reportDetailScreen.resultValue', { test: observationLabel(t, obs.test_name_normalized), value: obs.value, unit: obs.unit || '' })}{' '}
+                        {obs.reference_low == null || obs.reference_high == null ? t('reportDetailScreen.noRange') : t('reportDetailScreen.resultRange', {
+                          unit: obs.unit || '', low: obs.reference_low, high: obs.reference_high, status: statusLabel(t, obs.flag),
+                        })}
+                      </>
+                    )}
                   </div>
                 )}
               </div>
@@ -229,11 +240,10 @@ export function ReportDetailScreen() {
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--navy-900)', fontWeight: 700, fontSize: '0.84rem', marginBottom: 4 }}>
           <ShieldCheck size={16} color="var(--teal-600)" />
-          Educational Health Record
+          {t('reportDetailScreen.education')}
         </div>
         <p style={{ fontSize: '0.78rem', color: 'var(--slate-600)', margin: 0, lineHeight: 1.45 }}>
-          Reference ranges and status flags are informational. SwasthSetu does not diagnose diseases or recommend treatments.
-          When you revisit <strong>{report.ordering_doctor}</strong>, this verified report will be accessible during your consultation.
+          {t('reportDetailScreen.educationDetails', { doctor: report.request_source === 'DOCTOR_ORDER' ? report.ordering_doctor || t('timelineScreen.doctor') : t('waitingRoomScreen.doctor') })}
         </p>
       </div>
 

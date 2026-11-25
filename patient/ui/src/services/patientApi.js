@@ -245,9 +245,14 @@ export const patientApi = {
     return result.intake;
   },
 
-  async processVoiceIntake({ encounterId, language, browserTranscript = '', transcriptReliable = true, audioBlob = null }) {
+  async requestAzureSpeechToken(signal) {
+    return request('/patient/speech/azure-token', { method: 'POST', signal });
+  },
+
+  async processVoiceIntake({ encounterId, language, detectedLanguage, browserTranscript = '', transcriptReliable = true, audioBlob = null }) {
     const formData = new FormData();
     formData.append('language', language);
+    if (detectedLanguage) formData.append('detected_language', detectedLanguage);
     formData.append('input_mode', 'VOICE');
     formData.append('browser_transcript', browserTranscript);
     formData.append('transcript_reliable', String(transcriptReliable));
@@ -262,6 +267,15 @@ export const patientApi = {
   async prepareSkippedIntake({ encounterId }) {
     const result = await request(`/patient/encounters/${encodeURIComponent(encounterId)}/intake/skip`, { method: 'POST' });
     return result.intake;
+  },
+
+  async translateIntake({ encounterId, language, terms, signal }) {
+    const result = await request(`/patient/encounters/${encodeURIComponent(encounterId)}/intake/translations`, {
+      method: 'POST',
+      body: JSON.stringify({ language, terms }),
+      signal,
+    });
+    return result.translations;
   },
 
   async confirmIntake({ encounterId, inputMode, structuredData }) {

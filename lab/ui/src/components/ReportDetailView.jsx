@@ -43,7 +43,7 @@ export default function ReportDetailView({
   const [editUnit, setEditUnit] = useState('');
   const [editRefLow, setEditRefLow] = useState('');
   const [editRefHigh, setEditRefHigh] = useState('');
-  const [editReason, setEditReason] = useState('Manual verification against hematology analyzer display');
+  const [editReason, setEditReason] = useState('');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [editError, setEditError] = useState('');
 
@@ -66,93 +66,26 @@ export default function ReportDetailView({
   )).length;
   const isPublished = report?.status === 'PUBLISHED';
   const isExtractionPending = report && !['PROCESSING', 'NEEDS_REVIEW', 'PUBLISHED'].includes(report.status);
-  const normalizeBlocker = (reason) => {
-    const code = String(reason);
-    if (code.startsWith('VALIDATION_')) return `EXTRACTION_${code}`;
-    if (code.startsWith('COVERAGE_')) return `EXTRACTION_${code}`;
-    return code;
-  };
-  const reportBlockers = (Array.isArray(report?.publish_blocking_reasons)
-    ? report.publish_blocking_reasons
-    : []).map(normalizeBlocker);
-  const validationStatus = report?.extraction_validation?.status;
-  const coverageStatus = report?.extraction_coverage?.status;
-  const validationBlocker = report && validationStatus !== 'VALID'
-    ? `EXTRACTION_VALIDATION_${validationStatus || 'MISSING'}`
-    : null;
-  const coverageBlocker = report && coverageStatus !== 'COMPLETE'
-    ? `EXTRACTION_COVERAGE_${coverageStatus || 'MISSING'}`
-    : null;
-  const hasInvalidObservationValue = observationList.some((o) => !Number.isFinite(o.value));
-  const hasSpecificReviewBlocker = Boolean(
-    reportBlockers.length
-      || validationBlocker
-      || coverageBlocker
-      || hasObservationReview
-      || observationList.length === 0,
-  );
+  const extractionIssues = Array.isArray(report?.extraction_issues) ? report.extraction_issues : [];
+  const replacementIssues = extractionIssues.filter((issue) => issue.action === 'REPLACE');
+  const verificationIssues = extractionIssues.filter((issue) => issue.action === 'VERIFY');
+  const accessExpired = !isPublished && grantStatus !== 'ACTIVE';
+  const hasStructuralReview = !isPublished && replacementIssues.length > 0;
+  const recoveryRequired = hasStructuralReview && !accessExpired;
   const publishBlockers = [
-    ...reportBlockers,
-    validationBlocker,
-    coverageBlocker,
-    ...(observationList.some((o) => o.validation_status !== 'OK') ? ['OBSERVATION_REVIEW_REQUIRED'] : []),
-    ...(hasInvalidObservationValue ? ['OBSERVATION_VALUE_INVALID'] : []),
-    ...(report?.extraction_review_required && !hasSpecificReviewBlocker ? ['EXTRACTION_REVIEW_REQUIRED'] : []),
-    ...(report && observationList.length === 0 ? ['NO_OBSERVATIONS'] : []),
-    ...(report && grantStatus !== 'ACTIVE' && !isPublished ? ['BOUNDED_ACCESS_EXPIRED'] : []),
-  ].filter(Boolean).filter((reason, index, reasons) => reasons.indexOf(reason) === index);
-  const hasStructuralReview = Boolean(
-    report && (
-      validationBlocker
-      || coverageBlocker
-      || report.extraction_review_required
-      || observationList.length === 0
-      || reportBlockers.some((reason) => reason.startsWith('EXTRACTION_'))
-    ),
-  );
-  const identityMismatches = Array.isArray(report?.extraction_identity_check?.mismatches)
-    ? report.extraction_identity_check.mismatches
-    : [];
-  const recoveryRequired = Boolean(
-    !isPublished
-      && grantStatus === 'ACTIVE'
-      && (report?.status === 'NEEDS_REVIEW' || publishBlockers.length > 0),
-  );
-
-  const formatBlocker = (reason) => {
-    const code = String(reason);
-    if (code === 'EXTRACTION_VALIDATION_MISSING') return 'Extraction validation metadata is missing.';
-    if (code.startsWith('EXTRACTION_VALIDATION_')) {
-      const status = code.replace('EXTRACTION_VALIDATION_', '').replaceAll('_', ' ').toLowerCase();
-      return `Extraction validation is ${status} (${code}).`;
-    }
-    if (code === 'EXTRACTION_COVERAGE_MISSING') return 'CBC marker coverage metadata is missing.';
-    if (code.startsWith('EXTRACTION_COVERAGE_')) {
-      const status = code.replace('EXTRACTION_COVERAGE_', '').replaceAll('_', ' ').toLowerCase();
-      return `CBC marker coverage is ${status} (${code}).`;
-    }
-    if (code === 'OBSERVATION_REVIEW_REQUIRED') return 'One or more observations still require review.';
-    if (code === 'OBSERVATION_VALUE_INVALID') return 'One or more observations do not contain a valid numeric value.';
-    if (code === 'NO_OBSERVATIONS') return 'No validated observations are available for publication.';
-    if (code === 'PATIENT_IDENTITY_MISMATCH') return 'The report identity does not match the patient who authorized this visit.';
-    if (code === 'BOUNDED_ACCESS_EXPIRED') return 'The patient access grant has expired.';
-    if (code === 'EXTRACTION_REVIEW_REQUIRED') return 'Structural extraction review is not complete.';
-    return code.replaceAll('_', ' ').toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
-  };
+    ...extractionIssues,
+    ...(accessExpired ? [{ message: 'The patient access grant has expired.' }] : []),
+  ];
 
   // Open edit modal
   const handleStartEdit = (obs) => {
     setEditError('');
     setEditingObs(obs);
     setEditValue(obs.value);
-    setEditUnit(obs.unit);
+    setEditUnit(obs.unit ?? '');
     setEditRefLow(obs.reference_low ?? '');
     setEditRefHigh(obs.reference_high ?? '');
-    setEditReason(
-      obs.review_reason
-        ? `Corrected: ${obs.review_reason}`
-        : 'Confirmed by clinical pathologist review'
-    );
+    setEditReason('');
   };
 
   // Submit edit
@@ -482,59 +415,30 @@ export default function ReportDetailView({
         </div>
       )}
 
-      {/* Report and access blockers */}
-      {!isPublished && publishBlockers.length > 0 && (
-        <div className="info-banner warning" style={{ marginBottom: '1.25rem' }}>
-          <AlertTriangle size={20} style={{ flexShrink: 0, marginTop: '2px' }} />
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>
-              {hasObservationReview
-                ? 'NEEDS_REVIEW — Publishing Disabled'
-                : hasStructuralReview
-                  ? 'STRUCTURAL REVIEW — Publishing Disabled'
-                  : 'Publishing Disabled'}
-            </div>
-            <div style={{ fontSize: '0.82rem', marginTop: '0.2rem' }}>
-              Publication requires an active grant, complete validated extraction, and at least one validated observation.
-               <ul style={{ margin: '0.45rem 0 0 1.1rem' }}>
-                 {publishBlockers.map((reason) => <li key={reason}>{formatBlocker(reason)}</li>)}
-               </ul>
-                {identityMismatches.length > 0 && (
-                  <div style={{ marginTop: '0.55rem', padding: '0.65rem 0.75rem', borderRadius: 'var(--radius-md)', background: 'rgba(255, 255, 255, 0.55)', border: '1px solid rgba(185, 28, 28, 0.18)' }}>
-                    <strong>Detected identity differences:</strong>
-                    <ul style={{ margin: '0.35rem 0 0 1.1rem' }}>
-                      {identityMismatches.map((mismatch) => (
-                        <li key={mismatch.field}>
-                          {mismatch.field.replaceAll('_', ' ')}: report shows <strong>{mismatch.observed}</strong>
-                          {mismatch.expected
-                            ? <>; visit expects <strong>{mismatch.expected}</strong></>
-                            : '; it does not match this visit'}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {hasObservationReview ? (
-                 <div style={{ marginTop: '0.55rem' }}>
-                   Use <strong>Fix &amp; Verify</strong> on each flagged observation. The original PDF stays preserved while the audited correction is saved.
-                 </div>
-               ) : (
-                 <div style={{ marginTop: '0.55rem' }}>
-                    Structural extraction review is still required. Upload a corrected PDF using Replace Report below, or remove this report to return the visit to the upload queue.
-                 </div>
-               )}
-             </div>
-           </div>
-         </div>
+      {!isPublished && (verificationIssues.length > 0 || accessExpired) && (
+        <div className="info-banner warning" role="alert" style={{ marginBottom: '1.25rem' }}>
+          <AlertTriangle size={20} />
+          <div>
+            <strong>{accessExpired ? 'The patient access grant has expired.' : 'Verify the flagged results before publishing'}</strong>
+            {verificationIssues.length > 0 && (
+              <>
+                <ul style={{ margin: '0.45rem 0 0.55rem 1.1rem' }}>
+                  {verificationIssues.map(({ message, test }) => <li key={test + message}>{message}</li>)}
+                </ul>
+                <p>Use <strong>Fix &amp; Verify</strong> when you can confirm the result against the source. If the source is missing the information, upload a corrected PDF.</p>
+              </>
+            )}
+          </div>
+        </div>
       )}
 
-      {recoveryRequired && (
+      {(recoveryRequired || (!accessExpired && verificationIssues.length > 0)) && (
         <ReportRecoveryActions
           key={`${report._id}-${report.workflow_revision || 0}`}
-           onReplace={onUploadReport}
-           onRemove={onRemoveReport}
-           reasons={publishBlockers}
-           busy={isProcessing || isPublishing || isSavingEdit}
+          onReplace={onUploadReport}
+          onRemove={onRemoveReport}
+          reasons={replacementIssues.map((issue) => issue.message)}
+          busy={isProcessing || isPublishing || isSavingEdit}
         />
       )}
 
@@ -571,7 +475,7 @@ export default function ReportDetailView({
       </div>
 
       {/* Extracted Observations Table Card */}
-      <div className="clinical-card">
+      {!hasStructuralReview && (<div className="clinical-card">
         <div className="clinical-card-header">
           <div className="card-title-group">
             <FileText size={18} color="var(--teal-700)" />
@@ -593,10 +497,6 @@ export default function ReportDetailView({
             ) : hasObservationReview ? (
               <span className="badge-pill review">
                 <AlertTriangle size={12} /> {unresolvedCount} Needs Review
-              </span>
-            ) : hasStructuralReview ? (
-              <span className="badge-pill review">
-                <AlertTriangle size={12} /> Structural Review
               </span>
             ) : (
               <span className="badge-pill normal">
@@ -749,7 +649,7 @@ export default function ReportDetailView({
             )}
           </div>
         </div>
-      </div>
+      </div>)}
 
       {/* Observation Edit Modal Dialog */}
       {editingObs && (
@@ -888,7 +788,7 @@ export default function ReportDetailView({
               <div className="info-banner neutral" style={{ marginBottom: '1rem' }}>
                 <ShieldCheck size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
                 <div style={{ fontSize: '0.82rem' }}>
-                  <strong>Bounded Access Notice:</strong> Publishing will transmit the Complete Blood Count findings to SwasthSetu. 
+                  <strong>Bounded Access Notice</strong> Publishing sends the verified results for this order to SwasthSetu.
                   The laboratory's access to patient identity will terminate automatically upon publication.
                 </div>
               </div>
