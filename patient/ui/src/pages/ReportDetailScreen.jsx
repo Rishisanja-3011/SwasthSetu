@@ -20,6 +20,7 @@ import { patientApi } from '../services/patientApi';
 import { observationLabel, orderingDoctorLabel, patientLocale, reportTypeLabel, statusLabel } from '../utils/patientLabels';
 import { StatusBadge } from '../components/StatusBadge';
 import { OriginalPdfModal } from '../components/OriginalPdfModal';
+import { ReportInsightsPanel } from '../components/ReportInsightsPanel';
 
 export function ReportDetailScreen() {
   const { t } = useTranslation();
@@ -30,24 +31,23 @@ export function ReportDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [showOriginalModal, setShowOriginalModal] = useState(false);
   const [expandedExplanation, setExpandedExplanation] = useState(null);
+  const [activeTab, setActiveTab] = useState('results');
 
   useEffect(() => {
-    loadReport();
+    let current = true;
+    setLoading(true);
+    setReport(null);
+    setShowOriginalModal(false);
+    setExpandedExplanation(null);
+    setActiveTab('results');
+    patientApi.getReportById(reportId)
+      .then((data) => { if (current) setReport(data); })
+      .catch((error) => { if (current) console.warn('Error loading report:', error); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
   }, [reportId]);
 
-  const loadReport = async () => {
-    setLoading(true);
-    try {
-      const data = await patientApi.getReportById(reportId);
-      setReport(data);
-    } catch (err) {
-      console.warn('Error loading report:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
+  if (loading || (report && String(report._id) !== reportId.toLowerCase())) {
     return (
       <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--slate-500)' }}>
         <div style={{ display: 'inline-block', width: 28, height: 28, border: '3px solid var(--teal-200)', borderTopColor: 'var(--teal-600)', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
@@ -131,6 +131,32 @@ export function ReportDetailScreen() {
         </div>
       </div>
 
+      {report.insights && (
+        <div className="report-view-tabs" role="tablist" aria-label={t('reports')}>
+          {['results', 'insights'].map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              id={`report-tab-${tab}`}
+              aria-controls={`report-view-${tab}`}
+              aria-selected={activeTab === tab}
+              tabIndex={activeTab === tab ? 0 : -1}
+              onClick={() => setActiveTab(tab)}
+              onKeyDown={(event) => {
+                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                event.preventDefault();
+                const next = event.key === 'Home' || (event.key !== 'End' && tab === 'insights') ? 'results' : 'insights';
+                setActiveTab(next);
+                document.getElementById(`report-tab-${next}`)?.focus();
+              }}
+            >
+              {tab === 'results' ? t('reportDetailScreen.results') : t('reportInsights.title')}
+            </button>
+          ))}
+        </div>
+      )}
+      <div id="report-view-results" hidden={activeTab !== 'results'} role={report.insights ? 'tabpanel' : undefined} aria-labelledby={report.insights ? 'report-tab-results' : undefined}>
       {/* Structured Observations Table (Section 30) */}
       <div className="v-card" style={{ padding: '20px 18px', marginBottom: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
@@ -229,6 +255,12 @@ export function ReportDetailScreen() {
           })}
         </div>
       </div>
+      </div>
+      {report.insights && (
+        <div id="report-view-insights" hidden={activeTab !== 'insights'} role="tabpanel" aria-labelledby="report-tab-insights">
+          <ReportInsightsPanel key={report._id} report={report} />
+        </div>
+      )}
 
       {/* Non-Diagnostic Clinical Safety Notice (Section 32) */}
       <div style={{

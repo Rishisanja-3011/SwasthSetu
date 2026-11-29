@@ -29,7 +29,7 @@ const observationKeys = {
 };
 
 export function observationLabel(t, name) {
-  if (!name || !patientLocale()) return name;
+  if (!name) return name;
   const key = Object.hasOwn(observationKeys, name) ? observationKeys[name] : name.toLowerCase();
   return t('observationNames.' + key, { defaultValue: name });
 }

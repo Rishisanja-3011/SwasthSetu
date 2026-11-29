@@ -95,6 +95,10 @@ const diagnosticReportSchema = new mongoose.Schema({
     type: Date,
     default: null,
   },
+  patient_insights: {
+    type: mongoose.Schema.Types.Mixed,
+    default: null,
+  },
   cancellation_reason: {
     type: String,
     default: null,

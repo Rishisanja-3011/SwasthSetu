@@ -125,12 +125,18 @@ test('report recovery preserves originals, isolates review items and enforces pu
   assert.equal(dashboard.data.metrics.needsReviewCount, 0);
   assert.equal(dashboard.data.metrics.processingCount, 1);
 
-  const published = await request(`lab/report/${reportId}/publish`, 'POST', { workflow_revision: 3 });
+  const published = await request(`lab/report/${reportId}/publish`, 'POST', {
+    workflow_revision: 3, source_review_confirmed: true,
+  });
   assert.equal(published.status, 200);
   assert.equal((await models.LabAccessGrant.findById(grant._id)).status, 'EXPIRED');
   const patientReports = await request('patient/reports', 'GET', undefined, patientUserId, 'PATIENT');
   assert.equal(patientReports.data.reports.length, 1);
   assert.equal(patientReports.data.reports[0].original_file_name, 'corrected.pdf');
+  const storedReport = await models.DiagnosticReport.findById(reportId);
+  assert.deepEqual(storedReport.patient_insights.counts, { LOW: 0, HIGH: 0, NORMAL: 1, UNKNOWN: 0 });
+  const patientReport = await request(`patient/reports/${reportId}`, 'GET', undefined, patientUserId, 'PATIENT');
+  assert.deepEqual(patientReport.data.report.insights, storedReport.patient_insights);
   assert.equal((await request(`lab/report/${reportId}/replace`, 'POST', { ...replaceBody, workflow_revision: 3 })).status, 403);
   assert.equal((await request(`lab/report/${reportId}`, 'DELETE', { workflow_revision: 3 })).status, 403);
 

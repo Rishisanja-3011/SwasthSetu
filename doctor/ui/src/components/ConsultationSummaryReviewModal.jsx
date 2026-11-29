@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { CheckCircle2, FileText, Lock, X } from 'lucide-react';
+import './ConsultationSummaryReviewModal.css';
 
 export function ConsultationSummaryReviewModal({
   isOpen,
@@ -9,11 +11,28 @@ export function ConsultationSummaryReviewModal({
   onConfirm,
   confirming,
 }) {
+  const dialogRef = useRef(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    const dialog = dialogRef.current;
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      document.body.style.overflow = previousOverflow;
+      previousFocus?.focus({ preventScroll: true });
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
-  return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(15, 23, 42, 0.62)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="consultation-summary-title" style={{ width: 'min(760px, 100%)', maxHeight: '90vh', overflow: 'auto', background: 'var(--surface-raised, #fff)', borderRadius: 18, padding: 24, boxShadow: '0 20px 60px rgba(15, 23, 42, 0.3)' }}>
+  return createPortal(
+    <dialog ref={dialogRef} className="consultation-summary-dialog" aria-labelledby="consultation-summary-title" onCancel={(event) => {
+      event.preventDefault();
+      if (!confirming) onClose();
+    }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><FileText size={20} color="var(--hospital-blue)" /><h2 id="consultation-summary-title" style={{ margin: 0, fontSize: '1.2rem', color: 'var(--main-text)' }}>Review Unified Consultation Summary</h2></div>
@@ -25,13 +44,13 @@ export function ConsultationSummaryReviewModal({
         <div style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '9px 11px', borderRadius: 9, background: 'var(--surface-inset)', border: '1px solid var(--border-inset)', color: 'var(--muted-text)', fontSize: '0.78rem', marginBottom: 12 }}>
           <Lock size={14} /> Original patient intake and conversation turns remain preserved separately for provenance.
         </div>
-        <textarea value={summaryText} onChange={(event) => onChange(event.target.value)} rows={18} disabled={confirming} style={{ width: '100%', resize: 'vertical', padding: 13, borderRadius: 10, border: '1px solid var(--border-medium)', fontSize: '0.86rem', lineHeight: 1.55, color: 'var(--main-text)' }} />
+        <textarea aria-label="Consultation summary" value={summaryText} onChange={(event) => onChange(event.target.value)} rows={18} disabled={confirming} style={{ width: '100%', resize: 'vertical', padding: 13, borderRadius: 10, border: '1px solid var(--border-medium)', fontSize: '0.86rem', lineHeight: 1.55, color: 'var(--main-text)' }} />
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 9, marginTop: 16, flexWrap: 'wrap' }}>
           <button type="button" className="btn-secondary" onClick={onClose} disabled={confirming}>Continue Consultation</button>
           <button type="button" className="btn-primary" onClick={onConfirm} disabled={confirming || !summaryText.trim()}><CheckCircle2 size={16} />{confirming ? 'Confirming…' : 'Confirm Summary & End Consultation'}</button>
         </div>
-      </div>
-    </div>
+    </dialog>,
+    document.body,
   );
 }

@@ -100,6 +100,7 @@ export default function App() {
       REPORT_EXTRACTION_FAILED: 'The replacement PDF could not be extracted. Your previous report is still available; choose a corrected PDF.',
       PATIENT_IDENTITY_MISMATCH: 'Patient identity mismatch detected. Publication is blocked until the correct report is uploaded.',
       EXTRACTION_REVIEW_REQUIRED: 'Publication remains disabled until the extraction review blockers are resolved.',
+      REPORT_SOURCE_REVIEW_REQUIRED: 'Confirm that you checked the patient details and results against the original PDF.',
       PUBLICATION_BLOCKED: 'Publication remains disabled until all observations are validated.',
       CANCELLATION_REASON_REQUIRED: 'Enter a cancellation reason before cancelling the request.',
       ACTIVE_GRANT_NOT_FOUND: 'This laboratory request is no longer active. Refresh the worklist and try again.',
@@ -486,8 +487,32 @@ export default function App() {
     }
   };
 
-  // Action: Publish CBC Report to SwasthSetu (Screen #6 -> Screen #7)
-  const handlePublishReport = async (signOffNotes) => {
+  const handleDownloadOriginal = async () => {
+    if (!currentReport?._id) return;
+    const sessionId = sessionRef.current;
+    const selectionId = grantLoadRef.current;
+    try {
+      const response = await apiFetch(`/api/lab/report/${currentReport._id}/original`);
+      if (!response.ok) throw new Error('Original report could not be downloaded.');
+      const pdf = await response.blob();
+      if (sessionId !== sessionRef.current || selectionId !== grantLoadRef.current) return;
+      const url = URL.createObjectURL(pdf);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = currentReport.original_file_name || 'laboratory-report.pdf';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      if (sessionId === sessionRef.current) {
+        showNotification('Original report could not be downloaded.', 'warning');
+      }
+    }
+  };
+
+  // Publish the technician-reviewed report.
+  const handlePublishReport = async (signOffNotes, sourceReviewConfirmed) => {
     if (!currentReport || !selectedGrant || selectedGrant.grant_status !== 'ACTIVE') {
       const error = 'Publication is blocked because laboratory access has expired or no report is selected.';
       showNotification(error, 'warning');
@@ -509,6 +534,7 @@ export default function App() {
           workflow_revision: currentReport.workflow_revision || 0,
           ...(activeStaff ? { technician: activeStaff } : {}),
           sign_off_notes: signOffNotes,
+          source_review_confirmed: sourceReviewConfirmed,
         }),
       });
 
@@ -674,6 +700,7 @@ export default function App() {
                onRemoveReport={handleRemoveReport}
               onUpdateObservation={handleUpdateObservation}
               onPublishReport={handlePublishReport}
+              onDownloadOriginal={handleDownloadOriginal}
                onBackToDashboard={() => handleNavigate(currentReport?.status === 'NEEDS_REVIEW' ? 'needs_review' : 'reports')}
               activeStaff={activeStaff}
             />

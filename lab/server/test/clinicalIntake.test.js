@@ -202,6 +202,28 @@ test('missing optional provider never fetches and preserves a reviewable fallbac
   assert.equal(fetch.mock.callCount(), 0);
 });
 
+test('Gujarati intake keeps explicit dairy allergies and medication timing with the medicine', async (t) => {
+  const text = 'મને ખૂબ જ શરદી, ઉધરસ અને તાવ છે અને મને ચીઝ અને દૂધની એલર્જી પણ છે. હું પાંચ દિવસથી ઉધરસની દવા લઉં છું.';
+  mockProvider(t, async () => providerResponse({
+    clinical_intake: { symptoms: ['fever', 'cough'], duration: '5 days', allergy_status: 'UNKNOWN', urgency: 'HIGH' },
+    confidence: { duration: 0.9, urgency: 0.9 },
+  }));
+  for (const result of [
+    buildClinicalIntake({ text, selectedLanguage: 'gu' }),
+    await processClinicalIntake({ text, selectedLanguage: 'gu' }),
+  ]) {
+    assert.deepEqual(result.clinical_intake.allergies, ['cheese', 'milk']);
+    assert.deepEqual(result.clinical_intake.medications, ['cough medicine (5 days)']);
+    assert.equal(result.clinical_intake.allergy_status, 'REPORTED');
+    assert.equal(result.clinical_intake.duration, '');
+    assert.equal(result.clinical_intake.urgency, '');
+  }
+  const negated = buildClinicalIntake({ text: 'મને ચીઝ અને દૂધની એલર્જી પણ નથી.', selectedLanguage: 'gu' });
+  assert.deepEqual(negated.clinical_intake.allergies, []);
+  const separate = buildClinicalIntake({ text: 'મને બે દિવસથી તાવ છે, હું પાંચ દિવસથી ઉધરસની દવા લઉં છું.', selectedLanguage: 'gu' });
+  assert.equal(separate.clinical_intake.duration, '2 days');
+});
+
 test('empty provider extraction still requires review and cannot rewrite transcription confidence', async (t) => {
   mockProvider(t, async () => providerResponse({ clinical_intake: {}, confidence: { transcription: 0, language: 0, overall: 2, unexpected: 1 } }));
   const result = await processClinicalIntake({ text: 'Hello', selectedLanguage: 'en', transcriptionConfidence: 1 });

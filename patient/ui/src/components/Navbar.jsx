@@ -1,27 +1,18 @@
 import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
-import { Activity, ChevronDown, User, ShieldCheck, QrCode, FileText, Clock, MessageSquareHeart } from 'lucide-react';
+import { Link, NavLink } from 'react-router-dom';
+import { Activity, ChevronDown, QrCode, FileText, Clock } from 'lucide-react';
 import { usePatient } from '../context/PatientContext';
 import { isLiveConsultation } from '../utils/encounterState';
 import { LanguageSelector } from './LanguageSelector';
 import { PatientSwitcherModal } from './PatientSwitcherModal';
 import { PatientNotificationBell } from './PatientNotificationBell';
 import './Navbar.css';
-import { useMediBotIntro } from '../context/MediBotIntroContext';
 
 export function Navbar() {
   const { t } = useTranslation();
   const { patient, activeEncounter } = usePatient();
   const [showSwitcher, setShowSwitcher] = useState(false);
-  const location = useLocation();
-  const { triggerMediBotIntro } = useMediBotIntro();
-  const handleAssistantClick = (event) => {
-    if (location.pathname !== '/assistant') {
-      event.preventDefault();
-      triggerMediBotIntro();
-    }
-  };
 
   return (
     <>
@@ -67,14 +58,6 @@ export function Navbar() {
               <span>{t('timeline')}</span>
             </NavLink>
 
-            <NavLink
-              to="/assistant"
-              onClick={handleAssistantClick}
-              className={({ isActive }) => `desktop-nav-link ${isActive ? 'active' : ''}`}
-            >
-              <MessageSquareHeart size={16} />
-              <span>{t('assistant')}</span>
-            </NavLink>
             {isLiveConsultation(activeEncounter) && (
               <NavLink
                 to="/waiting"

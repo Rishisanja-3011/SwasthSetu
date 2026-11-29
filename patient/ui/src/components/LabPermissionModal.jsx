@@ -1,9 +1,10 @@
-import { patientGenderLabel, reportTypeLabel } from '../utils/patientLabels';
+import { patientGenderLabel, patientLocale, reportTypeLabel } from '../utils/patientLabels';
 import { useTranslation } from 'react-i18next';
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, Check, X, AlertTriangle, Building2, User, Phone, Calendar, HeartPulse } from 'lucide-react';
+import { ShieldCheck, Check, Building2 } from 'lucide-react';
 import { usePatient } from '../context/PatientContext';
 import { patientApi } from '../services/patientApi';
+import { PatientDialog } from './PatientDialog';
 
 export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
   const { t } = useTranslation();
@@ -12,6 +13,7 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
   const [optionsLoading, setOptionsLoading] = useState(false);
   const [accessOptions, setAccessOptions] = useState(null);
   const [selectedTestType, setSelectedTestType] = useState('CBC');
+  const [selectedOrderId, setSelectedOrderId] = useState('');
   const [optionsError, setOptionsError] = useState('');
   const [approvalMessage, setApprovalMessage] = useState('');
 
@@ -23,10 +25,12 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
     setApprovalMessage('');
     setAccessOptions(null);
     setSelectedTestType('CBC');
+    setSelectedOrderId('');
     patientApi.getLabGrantOptions(labEntity)
       .then((options) => {
         if (cancelled) return;
         setAccessOptions(options);
+        setSelectedOrderId(options.doctor_order?.id || '');
         if (options?.report_options?.[0]?.value) setSelectedTestType(options.report_options[0].value);
       })
       .catch(() => {
@@ -39,6 +43,8 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
   }, [isOpen, labEntity]);
 
   if (!isOpen || !labEntity) return null;
+  const orders = accessOptions?.doctor_orders || [];
+  const selectedOrder = orders.find((order) => order.id === selectedOrderId) || accessOptions?.doctor_order;
 
   const handleGrant = async () => {
     setLoading(true);
@@ -47,6 +53,7 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
           patient,
           laboratory: labEntity,
           testType: accessOptions?.request_source === 'PATIENT_INITIATED' ? selectedTestType : null,
+          orderId: accessOptions?.request_source === 'DOCTOR_ORDER' ? selectedOrder?.id : null,
         });
       if (result.already_fulfilled) {
         setApprovalMessage('labPermissionModal.alreadySent');
@@ -61,8 +68,7 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content fade-in" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
+    <PatientDialog title={labEntity.name} onClose={onClose} compact closeDisabled={loading}>
         {/* Lab Header */}
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 16 }}>
           <div style={{
@@ -88,15 +94,8 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
                 {labEntity.qr_code_id}
               </span>
             </div>
-            <h3 style={{ fontSize: '1.2rem', color: 'var(--navy-900)', marginTop: 2 }}>{labEntity.name}</h3>
             <p style={{ fontSize: '0.8rem', color: 'var(--slate-500)' }}>{labEntity.location}</p>
           </div>
-          <button
-            onClick={onClose}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--slate-400)' }}
-          >
-            <X size={20} />
-          </button>
         </div>
 
         {/* Permission Information Notice */}
@@ -121,7 +120,7 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.86rem' }}>
               <Check size={16} color="var(--teal-600)" />
               <span style={{ color: 'var(--slate-600)' }}>{t('labPermissionModal.ageDob')}</span>
-              <strong style={{ color: 'var(--navy-900)' }}>{t('labPermissionModal.years', { age: patient.age })} ({patient.date_of_birth})</strong>
+              <strong style={{ color: 'var(--navy-900)' }}>{t('labPermissionModal.years', { age: patient.age })}{patient.date_of_birth && ` (${patient.date_of_birth})`}</strong>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.86rem' }}>
@@ -144,7 +143,7 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
           </div>
         )}
 
-        {!optionsLoading && accessOptions?.request_source === 'DOCTOR_ORDER' && accessOptions.doctor_order && (
+        {!optionsLoading && accessOptions?.request_source === 'DOCTOR_ORDER' && selectedOrder && (
           <div style={{
             backgroundColor: '#f8fafc',
             border: '1px solid var(--border-subtle)',
@@ -152,12 +151,27 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
             padding: 14,
             marginBottom: 16,
           }}>
-            <p style={{ fontSize: '0.78rem', color: 'var(--slate-500)', margin: '0 0 4px', textTransform: 'uppercase', fontWeight: 700 }}>
+            <label htmlFor={orders.length > 1 ? 'doctor-lab-order' : undefined} style={{ display: 'block', fontSize: '0.78rem', color: 'var(--slate-500)', margin: '0 0 4px', textTransform: 'uppercase', fontWeight: 700 }}>
               {t('labPermissionModal.ordered')}
-            </p>
-            <strong style={{ color: 'var(--navy-900)', fontSize: '0.9rem' }}>{reportTypeLabel(t, accessOptions.doctor_order.test_type)}</strong>
+            </label>
+            {orders.length > 1 ? (
+              <select
+                id="doctor-lab-order"
+                value={selectedOrder.id}
+                onChange={(event) => { setSelectedOrderId(event.target.value); setApprovalMessage(''); }}
+                disabled={loading}
+                style={{ width: '100%', padding: '9px 10px', borderRadius: 8, border: '1px solid var(--border-medium)' }}
+              >
+                {orders.map((order) => (
+                  <option key={order.id} value={order.id}>
+                    {reportTypeLabel(t, order.test_type)}
+                    {order.created_at && ` · ${new Date(order.created_at).toLocaleDateString(patientLocale())}`}
+                  </option>
+                ))}
+              </select>
+            ) : <strong style={{ color: 'var(--navy-900)', fontSize: '0.9rem' }}>{reportTypeLabel(t, selectedOrder.test_type)}</strong>}
             <div style={{ fontSize: '0.8rem', color: 'var(--slate-600)', marginTop: 3 }}>
-              {t('labPermissionModal.orderingDoctor')}{' '}{accessOptions.doctor_order.ordering_doctor || t('labPermissionModal.registeredDoctor')}
+              {t('labPermissionModal.orderingDoctor')}{' '}{selectedOrder.ordering_doctor || t('labPermissionModal.registeredDoctor')}
             </div>
           </div>
         )}
@@ -230,7 +244,7 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
             type="button"
             className="btn btn-secondary"
             onClick={onClose}
-            disabled={loading || optionsLoading || Boolean(optionsError) || !accessOptions}
+            disabled={loading}
             style={{ flex: 1 }}
           >
             {t('labPermissionModal.cancel')}
@@ -239,13 +253,12 @@ export function LabPermissionModal({ labEntity, isOpen, onClose, onSuccess }) {
             type="button"
             className="btn btn-primary"
             onClick={handleGrant}
-            disabled={loading || optionsLoading || Boolean(optionsError) || Boolean(approvalMessage) || accessOptions?.request_source === 'DOCTOR_ORDER_FULFILLED'}
+            disabled={loading || optionsLoading || !accessOptions || Boolean(optionsError) || Boolean(approvalMessage) || accessOptions?.request_source === 'DOCTOR_ORDER_FULFILLED'}
             style={{ flex: 2 }}
           >
             {loading ? t('labPermissionModal.authorizing') : accessOptions?.request_source === 'DOCTOR_ORDER_FULFILLED' ? t('labPermissionModal.alreadyFulfilled') : t('labPermissionModal.allow')}
           </button>
         </div>
-      </div>
-    </div>
+    </PatientDialog>
   );
 }

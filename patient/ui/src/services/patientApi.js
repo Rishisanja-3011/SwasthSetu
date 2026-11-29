@@ -170,6 +170,15 @@ export const patientApi = {
     return result.report || null;
   },
 
+  async askAboutReport(reportId, { question, shortcut, previousQuestion, previousMarkers, locale, signal }) {
+    const result = await request(`/patient/reports/${encodeURIComponent(reportId)}/chat`, {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({ question, shortcut, previous_question: previousQuestion, previous_markers: previousMarkers, locale }),
+    });
+    return result.answer;
+  },
+
   async getLabGrants() {
     const result = await request('/patient/lab-grants');
     return result.grants || [];
@@ -180,10 +189,14 @@ export const patientApi = {
     return request(`/patient/lab-grants/options?laboratory_code=${encodeURIComponent(code)}`);
   },
 
-  async approveLabGrant({ laboratory, testType = null }) {
+  async approveLabGrant({ laboratory, testType = null, orderId = null }) {
     return request('/patient/lab-grants', {
       method: 'POST',
-      body: JSON.stringify({ laboratory_code: laboratory.qr_code_id, ...(testType ? { test_type: testType } : {}) }),
+      body: JSON.stringify({
+        laboratory_code: laboratory.qr_code_id,
+        ...(testType ? { test_type: testType } : {}),
+        ...(orderId ? { diagnostic_order_id: orderId } : {}),
+      }),
     });
   },
 

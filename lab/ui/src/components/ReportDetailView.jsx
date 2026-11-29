@@ -34,6 +34,7 @@ export default function ReportDetailView({
   onRemoveReport,
   onUpdateObservation,
   onPublishReport,
+  onDownloadOriginal,
   onBackToDashboard,
   activeStaff,
 }) {
@@ -49,9 +50,8 @@ export default function ReportDetailView({
 
   // Local state for Publish Confirmation Modal (Screen #6)
   const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
-  const [signOffNotes, setSignOffNotes] = useState(
-    'All CBC parameters reviewed against hematology analyzer standards. Ready for clinical consultation.'
-  );
+  const [signOffNotes, setSignOffNotes] = useState('');
+  const [sourceReviewConfirmed, setSourceReviewConfirmed] = useState(false);
 
   // File upload state for unextracted visits
   const [selectedFile, setSelectedFile] = useState(null);
@@ -117,7 +117,7 @@ export default function ReportDetailView({
 
   // Confirm publish
   const handleConfirmPublish = async () => {
-    const result = await onPublishReport(signOffNotes);
+    const result = await onPublishReport(signOffNotes, sourceReviewConfirmed);
     if (result?.success === true || result === true) setIsPublishModalOpen(false);
   };
 
@@ -469,9 +469,11 @@ export default function ReportDetailView({
           </div>
         </div>
 
-        <span className="badge-pill neutral" style={{ fontSize: '0.72rem' }}>
-          Archived & Unmodified
-        </span>
+        {!isPublished && !accessExpired && !hasStructuralReview && (
+          <button type="button" className="btn-clinical outline" onClick={onDownloadOriginal} disabled={isPublishing || isProcessing}>
+            Download original PDF
+          </button>
+        )}
       </div>
 
       {/* Extracted Observations Table Card */}
@@ -625,7 +627,10 @@ export default function ReportDetailView({
               <button
                 className="btn-clinical primary"
                 disabled={publishBlockers.length > 0 || isExtractionPending || isPublishing || isProcessing}
-                onClick={() => setIsPublishModalOpen(true)}
+                onClick={() => {
+                  setSourceReviewConfirmed(false);
+                  setIsPublishModalOpen(true);
+                }}
                 title={publishBlockers.length > 0 ? 'Resolve all publication blockers before publishing' : 'Publish report to SwasthSetu'}
                 style={{ padding: '0.65rem 1.4rem' }}
               >
@@ -793,6 +798,16 @@ export default function ReportDetailView({
                 </div>
               </div>
 
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: '1rem', fontSize: '0.85rem' }}>
+                <input
+                  type="checkbox"
+                  checked={sourceReviewConfirmed}
+                  onChange={(event) => setSourceReviewConfirmed(event.target.checked)}
+                  disabled={isPublishing}
+                />
+                <span>I checked the patient details and the extracted results against the original PDF.</span>
+              </label>
+
               <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.35rem', fontWeight: 600 }}>
                 Pathologist Sign-Off Remarks:
               </label>
@@ -822,7 +837,7 @@ export default function ReportDetailView({
               </button>
               <button
                 className="btn-clinical primary"
-                disabled={isPublishing}
+                disabled={isPublishing || !sourceReviewConfirmed}
                 onClick={handleConfirmPublish}
               >
                 {isPublishing ? 'Publishing...' : 'Confirm & Publish'}

@@ -9,6 +9,7 @@ const {
   decodeOriginalPdf, storeOriginalPdf, originalFilePath, removeOriginalPdf, downloadOriginalPdf,
 } = require('../services/reportFiles');
 const extractionRunner = require('../services/extractionRunner');
+const { buildReportInsights } = require('../services/reportInsightsService');
 
 const router = express.Router();
 router.use(requireLabOperator);
@@ -146,6 +147,9 @@ function reportIssues(extraction, identity, orderType, observations) {
     add('REPORT_UNREADABLE', 'No readable text was found. Upload a clearer scan or the original digital PDF.');
     return issues;
   }
+  if (extraction.source?.warnings?.length) {
+    add('REPORT_PAGES_UNREADABLE', 'Some pages could not be read completely. Upload a readable copy of every page.');
+  }
   for (const mismatch of identity.mismatches) {
     const label = { name: 'name', patient_identifier: 'ID', age: 'age', gender: 'sex' }[mismatch.field];
     add('PATIENT_IDENTITY_MISMATCH', `Patient ${label} on the PDF does not match this visit.`);
@@ -153,10 +157,10 @@ function reportIssues(extraction, identity, orderType, observations) {
   if (identity.status === 'NOT_VERIFIED') {
     add('PATIENT_IDENTITY_UNVERIFIED', 'The patient name could not be verified. Upload a PDF with the patient’s name visible.');
   }
-  if (!order || order.status === 'UNSUPPORTED_ORDER') {
+  if (!['COMPLETE', 'INCOMPLETE'].includes(order?.status)) {
     add('ORDER_VALIDATION_UNAVAILABLE', `Automatic validation is unavailable for ${orderType}. Check the order with the requester before proceeding.`);
   } else if (order.status === 'INCOMPLETE') {
-    const missing = order.missing_markers.map((marker) => marker === 'platelets' ? 'platelet count' : marker);
+    const missing = (order.missing_markers || []).map((marker) => marker === 'platelets' ? 'platelet count' : marker);
     add('ORDERED_RESULTS_MISSING', `Required results could not be found for ${orderType}: ${missing.join(', ')}.`);
   }
   if (order?.duplicate_markers?.length) {
@@ -172,11 +176,12 @@ function reportIssues(extraction, identity, orderType, observations) {
         : 'Patient sex is missing or unreadable in the PDF.');
     }
   }
-  if (!observations.length || (validation.status !== 'VALID' && !validation.issues?.length)) {
+  const flaggedObservations = observations.filter((item) => item.validation_status === 'NEEDS_REVIEW');
+  if (!observations.length || (validation.status !== 'VALID' && !flaggedObservations.length)) {
     add('REPORT_VALIDATION_INCOMPLETE', 'The ordered results could not be validated. Upload a complete, readable PDF.');
   }
   if (issues.length) return issues;
-  for (const observation of observations.filter((item) => item.validation_status === 'NEEDS_REVIEW')) {
+  for (const observation of flaggedObservations) {
     const test = observation.test_name_normalized;
     const details = (validation.issues || []).filter((issue) => issue.test === test);
     if (details.length) {
@@ -221,10 +226,10 @@ function grantTestType(grant) {
 }
 
 function grantRequestKey(grant) {
-  if (grant.request_key) return grant.request_key;
   if (grant.diagnostic_order_id?._id || grant.diagnostic_order_id) {
     return `DOCTOR:${grant.patient_id?._id || grant.patient_id}:${grant.laboratory_id}:${grant.diagnostic_order_id?._id || grant.diagnostic_order_id}`;
   }
+  if (grant.request_key) return grant.request_key;
   return `PATIENT:${grant.patient_id?._id || grant.patient_id}:${grant.laboratory_id}:${grant.requested_test_type || ''}`;
 }
 
@@ -334,17 +339,23 @@ function reportIdentityCheck(extractedPatient, expectedPatient) {
   const extracted = extractedPatient && typeof extractedPatient === 'object' ? extractedPatient : {};
   const expected = expectedPatient && typeof expectedPatient === 'object' ? expectedPatient : {};
   const mismatches = [];
+  const matchingFields = [];
 
   const compare = (field, observed, expectedValue, normalize) => {
     if (observed === null || observed === undefined || observed === ''
       || expectedValue === null || expectedValue === undefined || expectedValue === '') return;
-    if (normalize(observed) !== normalize(expectedValue)) {
+    const normalizedObserved = normalize(observed);
+    const normalizedExpected = normalize(expectedValue);
+    if (!normalizedObserved || !normalizedExpected) return;
+    if (normalizedObserved !== normalizedExpected) {
       const mismatch = { field, observed: String(observed) };
       // The platform Patient ID is not one of the four identity fields shared
       // with a laboratory. Keep the comparison server-side without returning
       // the expected platform identifier to the lab UI.
       if (field !== 'patient_identifier') mismatch.expected = String(expectedValue);
       mismatches.push(mismatch);
+    } else {
+      matchingFields.push(field);
     }
   };
 
@@ -361,8 +372,8 @@ function reportIdentityCheck(extractedPatient, expectedPatient) {
   compare('age', extractedAge, expected.age, (value) => String(Number(value)));
 
   return {
-    status: mismatches.length ? 'MISMATCH' : normalizedIdentityText(extracted.name) && normalizedIdentityText(expected.name)
-      ? 'MATCHED' : 'NOT_VERIFIED',
+    status: mismatches.length ? 'MISMATCH' : matchingFields.includes('name') ? 'MATCHED' : 'NOT_VERIFIED',
+    secondary_match: matchingFields.some((field) => field === 'patient_identifier' || field === 'age'),
     mismatches,
   };
 }
@@ -727,12 +738,16 @@ router.post('/report/:reportId/publish', handle(async (req, res) => {
     if (req.body.workflow_revision !== undefined) checkRevision(req, report);
     if (req.body.grant_id && String(req.body.grant_id) !== String(grant._id)) fail(403, 'REPORT_GRANT_MISMATCH');
     if (!['PROCESSING', 'NEEDS_REVIEW'].includes(report.status)) fail(409, 'EXTRACTION_PENDING');
+    const identityCheck = reportIdentityCheck(report.extraction_patient_context, grant.patient_id);
     if (!canReviewObservations(report) || report.extraction_review_required || report.publish_blocking_reasons?.length
       || report.test_type !== (grantTestType(grant) || 'CBC')
-      || reportIdentityCheck(report.extraction_patient_context, grant.patient_id).status !== 'MATCHED'
+      || identityCheck.status !== 'MATCHED'
       || report.extraction_validation?.status !== 'VALID'
       || report.extraction_coverage?.status !== 'COMPLETE') {
       fail(409, 'EXTRACTION_REVIEW_REQUIRED');
+    }
+    if (!identityCheck.secondary_match && req.body.source_review_confirmed !== true) {
+      fail(409, 'REPORT_SOURCE_REVIEW_REQUIRED');
     }
     const observations = await LabObservation.find({ report_id: report._id }).session(session);
     if (!observations.length || observations.some((item) => item.validation_status !== 'OK' || !Number.isFinite(item.value))) fail(409, 'PUBLICATION_BLOCKED');
@@ -740,6 +755,7 @@ router.post('/report/:reportId/publish', handle(async (req, res) => {
     if (!file) fail(409, 'ORIGINAL_REPORT_FILE_REQUIRED');
     report.status = 'PUBLISHED';
     report.published_at = new Date();
+    report.patient_insights = buildReportInsights(observations);
     report.workflow_revision += 1;
     await report.save({ session });
     grant.status = 'EXPIRED';
@@ -775,7 +791,11 @@ router.post('/report/:reportId/publish', handle(async (req, res) => {
       lab_access_grant_id: grant._id,
     }], { session, ordered: true });
     await AuditEvent.create([
-      audit(req, report, 'PUBLISH_CBC_REPORT', { sign_off_notes: typeof req.body.sign_off_notes === 'string' ? req.body.sign_off_notes.trim() : '' }),
+      audit(req, report, 'PUBLISH_CBC_REPORT', {
+        source_review_confirmed: req.body.source_review_confirmed === true,
+        secondary_identity_matched: identityCheck.secondary_match,
+        sign_off_notes: typeof req.body.sign_off_notes === 'string' ? req.body.sign_off_notes.trim() : '',
+      }),
       { actor_type: 'SYSTEM', actor_id: 'BOUNDED_ACCESS_GUARD', action: 'EXPIRE_LAB_ACCESS_GRANT', resource_type: 'LabAccessGrant', resource_id: String(grant._id), patient_id: report.patient_id, outcome: 'EXPIRED', details: { published_report_id: String(report._id) } },
     ], { session, ordered: true });
     published = reportSummary(report);

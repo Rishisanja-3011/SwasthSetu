@@ -7,6 +7,7 @@ const models = require('../src/models');
 const { issueToken } = require('../src/security/tokens');
 const patientRouter = require('../src/routes/patientRoutes');
 const doctorRouter = require('../src/routes/doctorRoutes');
+const labRouter = require('../src/routes/labRoutes');
 
 const PATIENT_USER_ID = '000000000000000000000101';
 const OTHER_USER_ID = '000000000000000000000102';
@@ -28,6 +29,7 @@ function query(value) {
     limit() { return result; },
     select() { return result; },
     session() { return result; },
+    lean() { return result; },
     then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); },
   };
   return result;
@@ -127,6 +129,99 @@ test('published report notifications are valid durable patient records', () => {
   assert.equal(notification.validateSync(), undefined);
   assert.equal(String(notification.report_id), REPORT_ID);
   assert.equal(String(notification.lab_access_grant_id), GRANT_ID);
+});
+
+test('report insights and chat use only the authenticated patient’s published observations', async (t) => {
+  const observation = {
+    _id: 'hemoglobin-result',
+    test_name_normalized: 'hemoglobin',
+    value: 9, unit: 'g/dL', reference_low: 12, reference_high: 16,
+    flag: 'LOW', validation_status: 'OK',
+  };
+  const report = { _id: REPORT_ID, patient_id: patientRecord(), status: 'PUBLISHED', test_type: 'HEMOGLOBIN' };
+  let reportStatus = 'PUBLISHED';
+  t.mock.method(models.Patient, 'findOne', ({ user_id: owner }) => query(
+    owner === PATIENT_USER_ID ? patientRecord() : { _id: OTHER_USER_ID },
+  ));
+  t.mock.method(models.DiagnosticReport, 'findOne', ({ _id, patient_id: owner, status }) =>
+    query(_id === REPORT_ID && owner === PATIENT_ID && status === reportStatus ? report : null));
+  t.mock.method(models.LabObservation, 'find', ({ report_id: id }) => {
+    assert.equal(id, REPORT_ID);
+    return query([observation]);
+  });
+  t.mock.method(models.ReportFile, 'findOne', () => query({ original_file_name: 'report.pdf' }));
+  t.mock.method(models.DiagnosticOrder, 'findById', () => query(null));
+  t.mock.method(models.AuditEvent, 'create', async () => ({}));
+  const { server } = await startServer(t, patientRouter);
+  const endpoint = `/api/patient/reports/${REPORT_ID}`;
+  const detail = await request(server, 'GET', endpoint);
+  assert.equal(detail.status, 200);
+  assert.equal(detail.body.report.insights.focus[0].guidance, 'lowHemoglobin');
+  assert.equal(detail.body.report.original_file_available, true);
+
+  const body = { question: 'What does my hemoglobin mean?' };
+  assert.equal((await request(server, 'POST', endpoint + '/chat', { body, authenticated: false })).status, 401);
+  assert.equal((await request(server, 'POST', endpoint + '/chat', { body, subject: OTHER_USER_ID })).status, 404);
+  assert.equal((await request(server, 'POST', endpoint + '/chat', { body: { question: 'a'.repeat(1001) } })).status, 400);
+  const answer = await request(server, 'POST', endpoint + '/chat', { body });
+  assert.equal(answer.status, 200);
+  assert.equal(answer.headers['cache-control'], 'no-store');
+  assert.deepEqual(answer.body.answer.result_ids, [observation._id]);
+  reportStatus = 'PROCESSING';
+  assert.equal((await request(server, 'POST', endpoint + '/chat', { body })).status, 404);
+});
+
+test('two outstanding orders can be consented independently and appear together in the lab worklist', async (t) => {
+  const lab = { _id: '000000000000000000000901', qr_code_id: 'LAB-TEST', name: 'Test lab' };
+  const orders = [
+    { _id: '000000000000000000000502', patient_id: PATIENT_ID, test_type: 'CBC', status: 'ORDERED' },
+    { _id: ORDER_ID, patient_id: PATIENT_ID, test_type: 'HEMOGLOBIN', status: 'ORDERED' },
+  ];
+  const grants = [];
+  t.mock.method(models.Patient, 'findOne', ({ user_id: user }) =>
+    query(user === PATIENT_USER_ID ? patientRecord() : { _id: OTHER_USER_ID }));
+  t.mock.method(models.Doctor, 'findOne', () => query(null));
+  t.mock.method(models.Laboratory, 'findOne', () => query(lab));
+  t.mock.method(models.DiagnosticOrder, 'find', ({ patient_id: owner, status }) =>
+    query(orders.filter((order) => order.patient_id === owner && order.status === status)));
+  t.mock.method(models.DiagnosticOrder, 'findOne', ({ _id, patient_id: owner }) =>
+    query(orders.find((order) => order._id === _id && order.patient_id === owner)));
+  t.mock.method(models.DiagnosticReport, 'distinct', async () => []);
+  t.mock.method(models.DiagnosticReport, 'findOne', () => query(null));
+  t.mock.method(models.DiagnosticReport, 'find', () => query([]));
+  t.mock.method(models.LabAccessGrant, 'findOne', ({ $or: [key] }) =>
+    query(grants.find((grant) => grant.request_key === key.request_key)));
+  t.mock.method(models.LabAccessGrant, 'create', async (fields) => {
+    const grant = { ...fields, _id: GRANT_ID + grants.length, granted_at: new Date() };
+    grants.push(grant);
+    return grant;
+  });
+  t.mock.method(models.LabAccessGrant, 'find', ({ laboratory_id: id }) => query(grants
+    .filter((grant) => grant.laboratory_id === id)
+    .map((grant) => ({
+      ...grant,
+      request_key: 'legacy-shared-request-key',
+      patient_id: patientRecord(),
+      diagnostic_order_id: orders.find((order) => order._id === grant.diagnostic_order_id),
+    }))));
+  t.mock.method(models.AuditEvent, 'create', async () => ({}));
+  const { server } = await startServer(t, patientRouter, (app) => app.use('/api/lab', labRouter));
+  const consent = '/api/patient/lab-grants';
+  const options = await request(server, 'GET', consent + '/options?laboratory_code=LAB-TEST');
+  assert.deepEqual(options.body.doctor_orders.map((order) => order.test_type), ['CBC', 'HEMOGLOBIN']);
+  const body = (id) => ({ laboratory_code: lab.qr_code_id, diagnostic_order_id: id });
+  assert.equal((await request(server, 'POST', consent, { subject: OTHER_USER_ID, body: body(ORDER_ID) })).status, 400);
+  for (const order of [...orders].reverse()) {
+    const granted = await request(server, 'POST', consent, { body: body(order._id) });
+    assert.equal(granted.status, 201);
+    assert.equal(granted.body.grant.diagnostic_order_id, order._id);
+  }
+  const repeated = await request(server, 'POST', consent, { body: body(ORDER_ID) });
+  assert.equal(repeated.body.already_active, true);
+  assert.equal(grants.length, 2);
+  const dashboard = await request(server, 'GET', `/api/lab/dashboard/${lab._id}`, { role: 'LABORATORY' });
+  assert.equal(dashboard.status, 200);
+  assert.deepEqual(dashboard.body.worklist.map((item) => item.test_type).sort(), ['CBC', 'HEMOGLOBIN']);
 });
 
 test('patient notification reads include report publication notifications and read endpoints can update them', async (t) => {

@@ -21,6 +21,7 @@ const {
 const { requireAuth, requireRole } = require('../middleware/requireAuth');
 const { publicProvider, resolveProvider } = require('../services/providerService');
 const { downloadOriginalPdf } = require('../services/reportFiles');
+const { buildReportInsights, answerReportQuestion, REPORT_INSIGHTS_VERSION } = require('../services/reportInsightsService');
 const { normalizeLanguage } = require('../services/languageService');
 const {
   MAX_AUDIO_BYTES,
@@ -340,7 +341,7 @@ function explanationForObservation(observation) {
   return `Your ${observation.test_name_normalized} was ${observation.value} ${observation.unit || ''}. The laboratory reference range is ${observation.reference_low}–${observation.reference_high} ${observation.unit || ''}. This is ${position} that range.`.trim();
 }
 
-async function toReportResponse(report) {
+async function toReportResponse(report, includeInsights = false) {
   const [observations, file, order] = await Promise.all([
     LabObservation.find({ report_id: report._id }).sort({ created_at: 1 }),
     ReportFile.findOne({ report_id: report._id }),
@@ -366,6 +367,10 @@ async function toReportResponse(report) {
     original_file_available: Boolean(file),
     original_file_url: file ? `/api/patient/reports/${report._id}/original` : null,
     report_hash: file?.sha256 || report.report_hash,
+    ...(includeInsights ? {
+      insights: report.patient_insights?.version === REPORT_INSIGHTS_VERSION
+        ? report.patient_insights : buildReportInsights(observations),
+    } : {}),
     observations: observations.map((observation) => ({
       _id: observation._id,
       test_name_original: observation.test_name_original,
@@ -432,10 +437,49 @@ router.get('/reports/:reportId', async (req, res) => {
       outcome: 'SUCCESS',
     });
 
-    return res.json({ success: true, report: await toReportResponse(report) });
+    return res.json({ success: true, report: await toReportResponse(report, true) });
   } catch (error) {
     console.error('Patient report detail error:', error);
     return res.status(500).json({ success: false, error: 'PATIENT_REPORT_FAILED' });
+  }
+});
+
+router.post('/reports/:reportId/chat', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const patient = await getAuthenticatedPatient(req);
+    if (!patient || !isValidObjectId(req.params.reportId)) {
+      return res.status(404).json({ success: false, error: 'PUBLISHED_REPORT_NOT_FOUND' });
+    }
+    const report = await DiagnosticReport.findOne({
+      _id: req.params.reportId, patient_id: patient._id, status: 'PUBLISHED',
+    }).select('_id');
+    if (!report) return res.status(404).json({ success: false, error: 'PUBLISHED_REPORT_NOT_FOUND' });
+
+    const {
+      shortcut, question, locale, previous_question: previousQuestion = '', previous_markers: previousMarkers = [],
+    } = req.body || {};
+    const isShortcut = ['overview', 'food', 'doctor'].includes(shortcut);
+    if ((!isShortcut && (typeof question !== 'string' || !question.trim() || question.trim().length > 1000))
+      || typeof previousQuestion !== 'string' || previousQuestion.length > 1000
+      || !Array.isArray(previousMarkers) || previousMarkers.length > 14
+      || previousMarkers.some((marker) => typeof marker !== 'string' || marker.length > 32)) {
+      return res.status(400).json({ success: false, error: 'INVALID_REPORT_QUESTION' });
+    }
+
+    const observations = await LabObservation.find({ report_id: report._id }).lean();
+    const answer = await answerReportQuestion({
+      question: isShortcut ? '' : question.trim(),
+      shortcut: isShortcut ? shortcut : null,
+      previousMarkers,
+      previousQuestion: previousQuestion.trim(),
+      locale: normalizeLanguage(locale, 'en'),
+      observations,
+    });
+    return res.json({ success: true, answer });
+  } catch (error) {
+    console.error('Patient report chat failed:', error.name);
+    return res.status(500).json({ success: false, error: 'REPORT_CHAT_FAILED' });
   }
 });
 
@@ -504,25 +548,36 @@ router.get('/lab-grants/options', async (req, res) => {
       return res.status(400).json({ success: false, error: 'LABORATORY_NOT_FOUND_OR_UNAPPROVED' });
     }
 
-    const pendingOrder = await pendingPatientDoctorOrder(patient._id)
+    const pendingOrders = await DiagnosticOrder.find({ patient_id: patient._id, status: 'ORDERED' })
+      .populate('doctor_id', 'name')
+      .sort({ created_at: -1, _id: -1 });
+    const order = pendingOrders[0] || await latestPatientDoctorOrder(patient._id)
       .populate('doctor_id', 'name qr_code_id specialty clinic_name')
       .sort({ created_at: -1 });
-    const order = pendingOrder || await latestPatientDoctorOrder(patient._id)
-      .populate('doctor_id', 'name qr_code_id specialty clinic_name')
-      .sort({ created_at: -1 });
-    const fulfilledReport = await publishedReportForOrder(order);
+    const publishedOrders = pendingOrders.length ? await DiagnosticReport.distinct('diagnostic_order_id', {
+      patient_id: patient._id, status: 'PUBLISHED', diagnostic_order_id: { $in: pendingOrders.map(({ _id }) => _id) },
+    }) : [];
+    const publishedIds = new Set(publishedOrders.map(String));
+    const availableOrders = pendingOrders.filter(({ _id }) => !publishedIds.has(String(_id)));
+    const selectedOrder = availableOrders[0] || order;
+    const fulfilledReport = availableOrders.length ? null : await publishedReportForOrder(selectedOrder);
     const fulfilled = Boolean(fulfilledReport || order?.status === 'COMPLETED');
+    const orderOption = (item) => ({
+      id: item._id,
+      test_type: item.test_type,
+      clinical_notes: item.clinical_notes,
+      ordering_doctor: item.doctor_id?.name || '',
+      status: item.status,
+      created_at: item.created_at,
+    });
 
     return res.json({
       success: true,
       laboratory: { id: provider.provider_id, name: provider.provider.name, code: provider.provider_code },
       request_source: fulfilled ? 'DOCTOR_ORDER_FULFILLED' : order ? 'DOCTOR_ORDER' : 'PATIENT_INITIATED',
-      doctor_order: order ? {
-        id: order._id,
-        test_type: order.test_type,
-        clinical_notes: order.clinical_notes,
-        ordering_doctor: order.doctor_id?.name || '',
-        status: order.status,
+      doctor_orders: availableOrders.map(orderOption),
+      doctor_order: selectedOrder ? {
+        ...orderOption(selectedOrder),
         fulfilled_report_id: fulfilledReport?._id || null,
       } : null,
       report_options: order ? [] : [
@@ -546,10 +601,16 @@ router.post('/lab-grants', async (req, res) => {
       return res.status(400).json({ success: false, error: 'LABORATORY_NOT_FOUND_OR_UNAPPROVED' });
     }
 
-    // Resolve the order server-side. Never trust a browser-supplied order id
-    // or silently turn a patient-only request into a CBC doctor order.
-    const latestPendingOrder = await pendingPatientDoctorOrder(patient._id);
-    const latestOrder = latestPendingOrder || await latestPatientDoctorOrder(patient._id);
+    const selectedOrderId = req.body.diagnostic_order_id;
+    if (selectedOrderId != null && (typeof selectedOrderId !== 'string' || !isValidObjectId(selectedOrderId))) {
+      return res.status(400).json({ success: false, error: 'INVALID_DIAGNOSTIC_ORDER' });
+    }
+    const latestOrder = selectedOrderId
+      ? await DiagnosticOrder.findOne({ _id: selectedOrderId, patient_id: patient._id })
+      : await pendingPatientDoctorOrder(patient._id) || await latestPatientDoctorOrder(patient._id);
+    if (selectedOrderId && !latestOrder) {
+      return res.status(400).json({ success: false, error: 'INVALID_DIAGNOSTIC_ORDER' });
+    }
     const fulfilledReport = await publishedReportForOrder(latestOrder);
     if (latestOrder && (fulfilledReport || latestOrder.status === 'COMPLETED')) {
       return res.json({

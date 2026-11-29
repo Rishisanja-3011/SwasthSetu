@@ -8,6 +8,7 @@ import { patientApi } from '../services/patientApi';
 import { startAzureIntakeSpeech } from '../services/azureIntakeSpeech';
 import { intakeLanguages as LANGUAGES } from '../services/intakeLanguages';
 import { usePatient } from '../context/PatientContext';
+import { isLiveConsultation } from '../utils/encounterState';
 import TypewriterGuidance from '../components/TypewriterGuidance';
 import './SymptomIntakeScreen.css';
 
@@ -316,7 +317,18 @@ export function SymptomIntakeScreen() {
     setErrorMessage('');
   };
 
-  const getEncounter = async () => patientApi.createEncounter({ doctor, visitType });
+  const getEncounter = async () => {
+    const encounter = await patientApi.createEncounter({ doctor, visitType });
+    const doctorId = doctor.id || doctor._id;
+    const sameDoctor = doctorId
+      ? String(encounter.doctor_id) === String(doctorId)
+      : encounter.doctor_code === doctor.qr_code_id;
+    if (isLiveConsultation(encounter) || !sameDoctor || encounter.visit_type !== visitType) {
+      updateActiveEncounter(encounter);
+      return null;
+    }
+    return encounter;
+  };
 
   const handleProcessIntake = async () => {
     if (isConnecting || isRecording || isStopping || isStructuring) return;
@@ -334,6 +346,10 @@ export function SymptomIntakeScreen() {
     setIsStructuring(true);
     try {
       const encounter = await getEncounter();
+      if (!encounter) {
+        setErrorMessage('symptomIntakeScreen.activeVisit');
+        return;
+      }
       const intake = inputMode === 'text'
         ? await patientApi.processTextIntake({ encounterId: encounter.id, language: selectedLanguage.code, text })
         : await patientApi.processVoiceIntake({
@@ -355,7 +371,9 @@ export function SymptomIntakeScreen() {
         },
       });
     } catch (error) {
-      setErrorMessage('symptomIntakeScreen.prepareFailed');
+      setErrorMessage(error.code === 'INTAKE_ALREADY_CONFIRMED'
+        ? 'symptomIntakeScreen.activeVisit'
+        : 'symptomIntakeScreen.prepareFailed');
     } finally {
       setIsStructuring(false);
     }
@@ -366,12 +384,18 @@ export function SymptomIntakeScreen() {
     setIsStructuring(true);
     try {
       const encounter = await getEncounter();
+      if (!encounter) {
+        setErrorMessage('symptomIntakeScreen.activeVisit');
+        return;
+      }
       const intake = await patientApi.prepareSkippedIntake({ encounterId: encounter.id });
       const confirmed = await patientApi.confirmIntake({ encounterId: encounter.id, inputMode: 'SKIPPED', structuredData: intake.structured_data });
       updateActiveEncounter({ ...encounter, ...confirmed.encounter, intake: confirmed.intake });
       navigate('/waiting', { replace: true });
     } catch (error) {
-      setErrorMessage('symptomIntakeScreen.joinFailed');
+      setErrorMessage(error.code === 'INTAKE_ALREADY_CONFIRMED'
+        ? 'symptomIntakeScreen.activeVisit'
+        : 'symptomIntakeScreen.joinFailed');
     } finally {
       setIsStructuring(false);
     }
@@ -479,6 +503,7 @@ export function SymptomIntakeScreen() {
       )}
 
       {errorMessage && <div role="alert" style={{ marginTop: 14, padding: '12px 14px', borderRadius: 10, backgroundColor: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412', fontSize: '0.84rem' }}><AlertCircle size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />{t(errorMessage)}</div>}
+      {errorMessage === 'symptomIntakeScreen.activeVisit' && <button type="button" className="btn btn-secondary btn-block" style={{ marginTop: 12 }} onClick={() => navigate('/', { replace: true })}>{t('homeScreen.returnToVisit')}</button>}
 
       {visitType === 'REVISITING' && <div style={{ textAlign: 'center', marginTop: 18, borderTop: '1px solid var(--border-subtle)', paddingTop: 16 }}><p style={{ fontSize: '0.8rem', color: 'var(--slate-500)', marginBottom: 8 }}>{t('symptomIntakeScreen.noNew')}</p><button type="button" className="btn btn-secondary btn-block" disabled={isStructuring} onClick={handleSkipForRevisiting}><FastForward size={16} />{' '}{t('symptomIntakeScreen.skip')}</button></div>}
     </div>
