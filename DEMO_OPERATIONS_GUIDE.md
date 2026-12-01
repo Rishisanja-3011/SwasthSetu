@@ -187,7 +187,7 @@ the registration form after OTP verification.
 
 ### Doctor
 
-1. Log in with `DOC-DEMO01` and `+919900000010`.
+1. Log in with `DOC-DEMO01` and `+919900000010` or `DOC-652` and `+91 98111 22334`.
 2. Open the waiting queue and review the patient-confirmed intake.
 3. Start/call the consultation.
 4. Add a consultation note.

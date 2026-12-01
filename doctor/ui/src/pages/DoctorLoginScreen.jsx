@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { Stethoscope, ShieldCheck, Sparkles, ArrowRight, CheckCircle2, User, Phone, Building, KeyRound } from 'lucide-react';
 import { useDoctorAuth } from '../context/DoctorAuthContext';
 
+const DEMO_DOCTOR_CODE = 'DOC-652';
+const DEMO_DOCTOR_PHONE = '+91 98111 22334';
+
 export const DoctorLoginScreen = () => {
   const [activeTab, setActiveTab] = useState('login'); // 'login' | 'register'
   const [doctorCode, setDoctorCode] = useState('');
@@ -44,8 +47,8 @@ export const DoctorLoginScreen = () => {
   };
 
   const handleDemoFill = () => {
-    setDoctorCode('DOC-409');
-    setPhone('+91 98111 22334');
+    setDoctorCode(DEMO_DOCTOR_CODE);
+    setPhone(DEMO_DOCTOR_PHONE);
   };
 
   return (
@@ -202,7 +205,7 @@ export const DoctorLoginScreen = () => {
                 type="text"
                 value={doctorCode}
                 onChange={(e) => setDoctorCode(e.target.value.toUpperCase())}
-                placeholder="e.g. DOC-409"
+                placeholder={`e.g. ${DEMO_DOCTOR_CODE}`}
                 style={{
                   width: '100%',
                   padding: '11px 14px',
@@ -231,7 +234,7 @@ export const DoctorLoginScreen = () => {
                 type="text"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="+91 98111 22334"
+                placeholder={DEMO_DOCTOR_PHONE}
                 style={{
                   width: '100%',
                   padding: '11px 14px',
@@ -270,7 +273,7 @@ export const DoctorLoginScreen = () => {
                   textDecoration: 'underline',
                 }}
               >
-                ⚡ Fill Dr. Ramesh Mehta Demo Credentials (DOC-409)
+                ⚡ Fill Dr. Ramesh Mehta Demo Credentials ({DEMO_DOCTOR_CODE})
               </button>
             </div>
           </form>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import LabNavbar from './components/LabNavbar';
 import LabSidebar from './components/LabSidebar';
 import LabDashboardView from './components/LabDashboardView';
@@ -40,7 +40,8 @@ function reportBelongsToGrant(report, grant) {
 export default function App() {
   // Navigation & Authentication State
   const [accessToken, setAccessToken] = useState(() => localStorage.getItem('swasthsetu_lab_access_token') || '');
-  const [isLoggedIn, setIsLoggedIn] = useState(() => Boolean(localStorage.getItem('swasthsetu_lab_access_token')));
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [sessionCheckError, setSessionCheckError] = useState('');
   const [currentView, setCurrentView] = useState('dashboard');
 
   // Lab & Dashboard Data
@@ -71,6 +72,25 @@ export default function App() {
   const [notification, setNotification] = useState(null);
   const grantLoadRef = useRef(0);
   const sessionRef = useRef(0);
+
+  const handleLogout = useCallback(() => {
+    sessionRef.current += 1;
+    grantLoadRef.current += 1;
+    localStorage.removeItem('swasthsetu_lab_access_token');
+    setAccessToken('');
+    setIsLoggedIn(false);
+    setSessionCheckError('');
+    setActiveStaff(null);
+    setLab(null);
+    setSelectedGrant(null);
+    setIdentityData(null);
+    setCurrentReport(null);
+    setObservations([]);
+    setWorklist([]);
+    setAllReportsList([]);
+    setIsDashboardLoading(false);
+    setCurrentView('dashboard');
+  }, []);
 
   const apiFetch = (url, options = {}) => fetch(url, {
     ...options,
@@ -108,30 +128,6 @@ export default function App() {
     }[code];
 
     return mappedMessage || code || fallback || 'Laboratory workflow failed.';
-  };
-
-  const loadAuthenticatedOperator = async () => {
-    if (!accessToken) return;
-    const sessionId = sessionRef.current;
-
-    try {
-      const response = await apiFetch('/api/auth/me');
-      const data = await response.json();
-      if (sessionId !== sessionRef.current) return;
-      if (response.ok && data.success && data.user) {
-        setActiveStaff({
-          id: data.user.id,
-          name: data.user.name,
-          phone: data.user.phone,
-          role: data.user.role === 'LABORATORY' ? 'Laboratory operator' : data.user.role,
-        });
-      } else {
-        setActiveStaff(null);
-      }
-    } catch (err) {
-      console.error('Failed to load authenticated operator:', err);
-      setActiveStaff(null);
-    }
   };
 
   // Load Initial Lab & Dashboard Data. Refreshes never replace the visit the
@@ -252,11 +248,54 @@ export default function App() {
     }
   };
 
+  const loadInitialDashboard = useEffectEvent(() => loadDashboard());
+
   useEffect(() => {
-    if (!accessToken) return;
-    loadAuthenticatedOperator();
-    loadDashboard();
-  }, [accessToken]);
+    if (!accessToken || sessionCheckError) return;
+    const controller = new AbortController();
+
+    const restoreSession = async () => {
+      try {
+        const response = await fetch('/api/auth/me', {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (response.status === 401) {
+          handleLogout();
+          return;
+        }
+
+        const data = await response.json();
+        if (controller.signal.aborted) return;
+        if (response.status === 404 && data.error === 'USER_NOT_FOUND') {
+          handleLogout();
+          return;
+        }
+        if (!response.ok || !data.success || !data.user) throw new Error('Session check failed.');
+        if (data.user.role !== 'LABORATORY') {
+          handleLogout();
+          return;
+        }
+
+        setActiveStaff({
+          id: data.user.id,
+          name: data.user.name,
+          phone: data.user.phone,
+          role: 'Laboratory operator',
+        });
+        setIsLoggedIn(true);
+        loadInitialDashboard();
+      } catch {
+        if (!controller.signal.aborted) {
+          setSessionCheckError('Could not verify your laboratory session. Check that the lab server is running and try again.');
+        }
+      }
+    };
+
+    restoreSession();
+    return () => controller.abort();
+  }, [accessToken, handleLogout, sessionCheckError]);
 
   const handleLabLogin = async ({ labCode, phone }) => {
     const response = await fetch('/api/auth/provider/login', {
@@ -277,7 +316,6 @@ export default function App() {
       location: data.provider.location,
       contact_phone: data.provider.contact_phone,
     });
-    setIsLoggedIn(true);
     setCurrentView('dashboard');
   };
 
@@ -300,7 +338,6 @@ export default function App() {
       location: data.laboratory.location,
       contact_phone: data.laboratory.contact_phone,
     });
-    setIsLoggedIn(true);
     setCurrentView('dashboard');
   };
 
@@ -571,24 +608,6 @@ export default function App() {
     }
   };
 
-  const handleLogout = () => {
-    sessionRef.current += 1;
-    grantLoadRef.current += 1;
-    localStorage.removeItem('swasthsetu_lab_access_token');
-    setAccessToken('');
-    setIsLoggedIn(false);
-    setActiveStaff(null);
-    setLab(null);
-    setSelectedGrant(null);
-    setIdentityData(null);
-    setCurrentReport(null);
-    setObservations([]);
-    setWorklist([]);
-    setAllReportsList([]);
-    setIsDashboardLoading(false);
-    setCurrentView('dashboard');
-  };
-
   // Derive Current Access Status:
   // ACTIVE if the selected grant is ACTIVE and its report is not published
   const isAccessActive = selectedGrant?.grant_status === 'ACTIVE' && currentReport?.status !== 'PUBLISHED';
@@ -600,16 +619,24 @@ export default function App() {
       || (reportBelongsToGrant(currentReport, selectedGrant) ? currentReport?._id : ''),
   );
 
-  // If user is logged out, render Screen #1: Lab Login
   if (!isLoggedIn) {
     return (
       <div className="landing-page-wrap" style={{ minHeight: '100vh', position: 'relative' }}>
         <BackgroundEffect />
-        <LabLoginView
-          lab={lab}
-          onLogin={handleLabLogin}
-          onRegister={handleLabRegister}
-        />
+        {accessToken ? (
+          <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '1.5rem', position: 'relative' }}>
+            <div className="clinical-card" style={{ maxWidth: '470px', padding: '2rem' }}>
+              <p role="status">{sessionCheckError || 'Checking your laboratory session…'}</p>
+              {sessionCheckError && (
+                <button type="button" className="btn-clinical primary" onClick={() => setSessionCheckError('')}>
+                  Retry
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <LabLoginView lab={lab} onLogin={handleLabLogin} onRegister={handleLabRegister} />
+        )}
       </div>
     );
   }
@@ -620,7 +647,7 @@ export default function App() {
       {/* Top Navigation Bar */}
       <LabNavbar
           lab={lab}
-          accessStatus={accessStatus}
+          accessStatus={selectedGrant ? accessStatus : null}
       />
 
       <div className="shell-body">

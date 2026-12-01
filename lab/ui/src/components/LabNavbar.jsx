@@ -37,7 +37,7 @@ export default function LabNavbar({
             <ShieldCheck size={14} />
             <span>● ACCESS ACTIVE</span>
           </div>
-        ) : (
+        ) : accessStatus === 'EXPIRED' && (
           <div
             className="access-pill expired"
             title="Laboratory access ended automatically after report publication."
