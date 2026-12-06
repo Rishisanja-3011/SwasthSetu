@@ -17,19 +17,7 @@ export function VisitTypeScreen() {
   if (!doctor) return null;
 
   const handleSelectVisitType = (visitType) => {
-    if (visitType === 'REVISITING') {
-      navigate('/doctor-access-permission', {
-        state: { doctor },
-      });
-    } else {
-      navigate('/intake', {
-        state: {
-          doctor,
-          visitType: 'NEW',
-          doctorAccessGranted: false,
-        },
-      });
-    }
+    navigate('/intake', { state: { doctor, visitType } });
   };
 
   return (

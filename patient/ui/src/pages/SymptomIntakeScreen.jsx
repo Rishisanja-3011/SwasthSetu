@@ -13,16 +13,81 @@ import TypewriterGuidance from '../components/TypewriterGuidance';
 import './SymptomIntakeScreen.css';
 
 export function SymptomIntakeScreen() {
-  const { t, i18n } = useTranslation();
   const location = useLocation();
+  return <IntakeEntry key={location.key} selection={location.state} />;
+}
+
+function IntakeEntry({ selection }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { updateActiveEncounter } = usePatient();
-  const doctor = location.state?.doctor;
-  const visitType = location.state?.visitType || 'NEW';
-  const doctorAccessGranted = location.state?.doctorAccessGranted || false;
+  const [resolvedVisit, setResolvedVisit] = useState(null);
+  const [lookupFailed, setLookupFailed] = useState(false);
+  const [lookupAttempt, setLookupAttempt] = useState(0);
 
-  const [inputMode, setInputMode] = useState('voice');
-  const [selectedLanguage, setSelectedLanguage] = useState(() => LANGUAGES.find((entry) => entry.code === i18n.resolvedLanguage) || LANGUAGES[0]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function loadVisit() {
+      try {
+        const active = await patientApi.getActiveEncounterFromServer(signal);
+        if (signal.aborted) return;
+        const encounter = active?.queue_status === 'INTAKE_PENDING'
+          ? await patientApi.refreshEncounter(active.id, signal)
+          : active;
+        if (signal.aborted) return;
+
+        if (isLiveConsultation(encounter)) {
+          updateActiveEncounter(encounter);
+          navigate('/waiting', { replace: true });
+        } else if (encounter?.status === 'OPEN' && encounter.queue_status === 'INTAKE_PENDING') {
+          updateActiveEncounter(encounter);
+          setResolvedVisit({
+            doctor: { id: encounter.doctor_id, name: encounter.doctor_name, qr_code_id: encounter.doctor_code },
+            visitType: encounter.visit_type,
+            doctorAccessGranted: encounter.visit_type === 'REVISITING',
+            encounter,
+          });
+        } else if (!selection?.doctor) {
+          navigate('/', { replace: true });
+        } else if (selection.visitType === 'REVISITING' && !selection.doctorAccessGranted) {
+          navigate('/doctor-access-permission', { replace: true, state: { doctor: selection.doctor } });
+        } else {
+          setResolvedVisit(selection);
+        }
+      } catch {
+        if (!signal.aborted) setLookupFailed(true);
+      }
+    }
+    loadVisit();
+    return () => controller.abort();
+  }, [lookupAttempt, navigate, selection, updateActiveEncounter]);
+
+  if (resolvedVisit) return <IntakeForm {...resolvedVisit} />;
+  return (
+    <div className="page-centered-container" style={{ maxWidth: 720, padding: '16px 0' }}>
+      <p role={lookupFailed ? 'alert' : 'status'}>{t(lookupFailed ? 'symptomIntakeScreen.visitLoadFailed' : 'symptomIntakeScreen.loadingVisit')}</p>
+      {lookupFailed && <button type="button" className="btn btn-secondary" onClick={() => {
+        setLookupFailed(false);
+        setLookupAttempt((attempt) => attempt + 1);
+      }}>{t('symptomIntakeScreen.retryVisit')}</button>}
+    </div>
+  );
+}
+
+function IntakeForm({ doctor, visitType = 'NEW', doctorAccessGranted = false, encounter: savedEncounter }) {
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const { updateActiveEncounter } = usePatient();
+  const savedIntake = savedEncounter?.intake;
+  const savedTranscript = savedIntake?.transcript || savedIntake?.structured_data?.transcript?.text || '';
+
+  const [inputMode, setInputMode] = useState(savedIntake?.input_mode === 'TEXT' ? 'text' : 'voice');
+  const [selectedLanguage, setSelectedLanguage] = useState(() => (
+    LANGUAGES.find((entry) => entry.code === (savedIntake?.detected_language || savedIntake?.language))
+    || LANGUAGES.find((entry) => entry.code === i18n.resolvedLanguage)
+    || LANGUAGES[0]
+  ));
   const [manualVoice, setManualVoice] = useState(true);
   const [automaticRecording, setAutomaticRecording] = useState(false);
   const [detectedLanguage, setDetectedLanguage] = useState('');
@@ -32,7 +97,7 @@ export function SymptomIntakeScreen() {
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [transcript, setTranscript] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
-  const [textInput, setTextInput] = useState('');
+  const [textInput, setTextInput] = useState(savedIntake?.input_mode === 'TEXT' ? savedTranscript : '');
   const [audioBlob, setAudioBlob] = useState(null);
   const [micDenied, setMicDenied] = useState(false);
   const [speechUnavailable, setSpeechUnavailable] = useState(false);
@@ -48,10 +113,6 @@ export function SymptomIntakeScreen() {
   const streamRef = useRef(null);
   const recordingSessionRef = useRef(0);
   const pendingMicrophoneRef = useRef(false);
-
-  useEffect(() => {
-    if (!doctor) navigate('/');
-  }, [doctor, navigate]);
 
   useEffect(() => {
     if (!isRecording) {
@@ -75,8 +136,6 @@ export function SymptomIntakeScreen() {
     if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
     streamRef.current?.getTracks?.().forEach((track) => track.stop());
   }, []);
-
-  if (!doctor) return null;
 
   const finishBrowserStop = () => {
     if (!recorderRef.current && !recognitionRef.current) setIsStopping(false);
@@ -318,6 +377,7 @@ export function SymptomIntakeScreen() {
   };
 
   const getEncounter = async () => {
+    if (savedEncounter) return savedEncounter;
     const encounter = await patientApi.createEncounter({ doctor, visitType });
     const doctorId = doctor.id || doctor._id;
     const sameDoctor = doctorId
@@ -328,6 +388,12 @@ export function SymptomIntakeScreen() {
       return null;
     }
     return encounter;
+  };
+
+  const openReview = (encounter, intake, mode) => {
+    navigate('/intake-review', {
+      state: { doctor, visitType, doctorAccessGranted, encounter, inputMode: mode, intake },
+    });
   };
 
   const handleProcessIntake = async () => {
@@ -360,16 +426,7 @@ export function SymptomIntakeScreen() {
           transcriptReliable: Boolean(text.trim()),
           audioBlob: text.trim() ? null : audioBlob,
         });
-      navigate('/intake-review', {
-        state: {
-          doctor,
-          visitType,
-          doctorAccessGranted,
-          encounter,
-          inputMode: inputMode.toUpperCase(),
-          intake,
-        },
-      });
+      openReview(encounter, intake, inputMode.toUpperCase());
     } catch (error) {
       setErrorMessage(error.code === 'INTAKE_ALREADY_CONFIRMED'
         ? 'symptomIntakeScreen.activeVisit'
@@ -426,6 +483,22 @@ export function SymptomIntakeScreen() {
           {t('symptomIntakeScreen.description')}
         </p>
       </div>
+
+      {savedIntake && (
+        <div className="v-card" style={{ padding: 16, marginBottom: 20 }}>
+          <h3 style={{ marginBottom: 8 }}>{t('symptomIntakeScreen.savedIntake')}</h3>
+          <p>{t(visitType === 'REVISITING' ? 'visitTypeScreen.followUp' : 'visitTypeScreen.newVisit')} · {doctor.name}</p>
+          {savedTranscript && <p style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>{savedTranscript}</p>}
+          <button type="button" className="btn btn-primary btn-block" style={{ marginTop: 12 }} disabled={voiceIsActive || isStopping || isStructuring} onClick={() => openReview(savedEncounter, savedIntake, savedIntake.input_mode || 'TEXT')}>
+            {t('symptomIntakeScreen.reviewSavedIntake')}
+          </button>
+          {savedIntake.input_mode === 'VOICE' && inputMode === 'voice' && !voiceIsActive && !isStopping && !hasStoppedRecording && (
+            <button type="button" className="btn btn-secondary btn-block" style={{ marginTop: 8 }} disabled={isStructuring} onClick={handleStartVoice}>
+              <RotateCcw size={16} /> {t('symptomIntakeScreen.recordAgain')}
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="intake-mode-switch" role="group" aria-label={t('symptomIntakeScreen.method')}>
         {[
@@ -503,7 +576,7 @@ export function SymptomIntakeScreen() {
       )}
 
       {errorMessage && <div role="alert" style={{ marginTop: 14, padding: '12px 14px', borderRadius: 10, backgroundColor: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412', fontSize: '0.84rem' }}><AlertCircle size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />{t(errorMessage)}</div>}
-      {errorMessage === 'symptomIntakeScreen.activeVisit' && <button type="button" className="btn btn-secondary btn-block" style={{ marginTop: 12 }} onClick={() => navigate('/', { replace: true })}>{t('homeScreen.returnToVisit')}</button>}
+      {errorMessage === 'symptomIntakeScreen.activeVisit' && <button type="button" className="btn btn-secondary btn-block" style={{ marginTop: 12 }} onClick={() => navigate('/intake', { replace: true })}>{t('homeScreen.returnToVisit')}</button>}
 
       {visitType === 'REVISITING' && <div style={{ textAlign: 'center', marginTop: 18, borderTop: '1px solid var(--border-subtle)', paddingTop: 16 }}><p style={{ fontSize: '0.8rem', color: 'var(--slate-500)', marginBottom: 8 }}>{t('symptomIntakeScreen.noNew')}</p><button type="button" className="btn btn-secondary btn-block" disabled={isStructuring} onClick={handleSkipForRevisiting}><FastForward size={16} />{' '}{t('symptomIntakeScreen.skip')}</button></div>}
     </div>

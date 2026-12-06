@@ -105,7 +105,11 @@ export function IntakeReviewScreen() {
     setSubmitting(true);
     setErrorMessage('');
     try {
-      const confirmed = await patientApi.confirmIntake({ encounterId: encounter.id, inputMode, structuredData: { clinical_intake: clinicalData } });
+      const confirmed = await patientApi.confirmIntake({
+        encounterId,
+        inputMode,
+        structuredData: { clinical_intake: clinicalData, transcript: { created_at: structuredRoot.transcript?.created_at } },
+      });
       updateActiveEncounter({ ...encounter, ...confirmed.encounter, intake: confirmed.intake });
       navigate('/waiting', { replace: true });
     } catch {

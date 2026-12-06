@@ -227,10 +227,10 @@ export const patientApi = {
     }
   },
 
-  async getActiveEncounterFromServer() {
+  async getActiveEncounterFromServer(signal) {
     const token = this.getAccessToken();
-    const result = await request('/patient/active-encounter');
-    if (token !== this.getAccessToken()) return null;
+    const result = await request('/patient/active-encounter', { signal });
+    if (signal?.aborted || token !== this.getAccessToken()) return null;
     if (result.encounter) this.saveActiveEncounter(result.encounter);
     else this.clearActiveEncounter();
     return result.encounter || null;
@@ -308,10 +308,10 @@ export const patientApi = {
     }
   },
 
-  async refreshEncounter(encounterId) {
+  async refreshEncounter(encounterId, signal) {
     const token = this.getAccessToken();
-    const result = await request(`/patient/encounters/${encounterId}`);
-    if (token !== this.getAccessToken()) return null;
+    const result = await request(`/patient/encounters/${encounterId}`, { signal });
+    if (signal?.aborted || token !== this.getAccessToken()) return null;
     const encounter = result.encounter;
     this.saveActiveEncounter(encounter);
     return encounter;
